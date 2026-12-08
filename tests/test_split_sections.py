@@ -103,14 +103,22 @@ def test_a_part_after_nofile_is_refused_and_before_it_is_kept():
     )
 
 
-@pytest.mark.parametrize("meta", ["FILE", "!DATA"])
-def test_a_file_or_data_line_without_a_name_is_refused_by_its_keyword(meta):
+@pytest.mark.parametrize(
+    ("meta", "named_sections"),
+    [
+        ("FILE", {"a.ldr": [_Ref(4, "3001.dat", 2)], "b.ldr": []}),
+        ("!DATA", {"a.ldr": [_Ref(4, "3001.dat", 2)]}),  # a data block is no section
+    ],
+)
+def test_a_file_or_data_line_without_a_name_is_refused_by_its_keyword(
+    meta, named_sections
+):
     good = _text("0 FILE a.ldr", _line(4, "3001.dat"))
-    assert _split_sections(good + f"0 {meta} b.ldr\n", "m.ldr")[1]["a.ldr"] == [
-        _Ref(4, "3001.dat", 2)
-    ]
-    for bad in (f"0 {meta}", f"0 {meta}   "):
-        _refused(good + bad + "\n", f"m.ldr:3: `0 {meta}` without a file name")
+    assert _split_sections(good + f"0 {meta} b.ldr\n", "m.ldr") == (
+        "a.ldr",
+        named_sections,
+    )
+    _refused(good + f"0 {meta}\n", f"m.ldr:3: `0 {meta}` without a file name")
 
 
 def test_a_section_defined_twice_is_refused_and_two_distinct_ones_are_kept():

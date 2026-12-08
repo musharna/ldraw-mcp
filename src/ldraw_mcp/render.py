@@ -18,11 +18,12 @@ Environment variables:
 
 import json
 import math
+import numbers
 import os
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence, Sized
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -132,11 +133,37 @@ MAX_VIEWS = 8
 MAX_PIXEL_SAMPLES = 2**27
 
 
+def _is_int(value: object) -> bool:
+    return isinstance(value, numbers.Integral) and not isinstance(value, bool)
+
+
+def _wrong_type(azimuths: object, samples: object, resolution: object) -> str | None:
+    """What is not the type check_render_request compares and multiplies, or
+    None. Blender parses --resolution/--samples with int(), so 640.0 or True
+    would be rejected there, late. A numpy array of azimuths has always worked,
+    so the container is checked as Sized + Iterable, not Sequence."""
+    for name, value in (("resolution", resolution), ("samples", samples)):
+        if not _is_int(value):
+            return f"{name} {value!r} is not an integer"
+    if isinstance(azimuths, (str, bytes)) or not (
+        isinstance(azimuths, Sized) and isinstance(azimuths, Iterable)
+    ):
+        return f"azimuths {azimuths!r} is not a sequence of numbers of degrees"
+    for a in azimuths:
+        if not isinstance(a, numbers.Real) or isinstance(a, bool):
+            return f"azimuth {a!r} is not a number of degrees"
+    return None
+
+
 def check_render_request(
     azimuths: Sequence[float], samples: int, resolution: int
 ) -> None:
     """Raise ValueError, naming the argument and its bound, for a request
     Blender would clamp, reject late, or not finish."""
+    # Types first: the bounds below compared a string and leaked TypeError (#95).
+    problem = _wrong_type(azimuths, samples, resolution)
+    if problem:
+        raise ValueError(problem)
     if not MIN_RESOLUTION <= resolution <= MAX_RESOLUTION:
         raise ValueError(
             f"resolution {resolution} is outside {MIN_RESOLUTION}..{MAX_RESOLUTION}"

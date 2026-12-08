@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **A wrong-typed render argument is refused by name, not with a raw
+  `TypeError`.** `render.check_render_request` (and so `render_ldraw`,
+  `render_ldraw_report`) raised `TypeError` for a string `resolution`,
+  `samples` or azimuth (#95). It now raises the `ValueError` its docstring
+  promises, naming the argument. `resolution` and `samples` must be integers:
+  `640.0` or `True` used to pass the check and then fail inside Blender, whose
+  command line parses them with `int()`. The MCP tools are unchanged; their
+  arguments are typed before they reach this check.
+
 ## 0.4.0
 
 - **Python 3.11+** (`requires-python = ">=3.11"`). Pillow 13, the release that

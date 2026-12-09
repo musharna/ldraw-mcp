@@ -41,6 +41,8 @@ DOWNLOADING = f"[addon] downloading {ASSET} ...\n"
 INSTALLED = (
     "[addon] installed. Enable it in Blender > Preferences > Add-ons if needed.\n"
 )
+# Every failure once an addons directory is known ends with this: the setup's
+# last line on failure is "see messages above for manual steps".
 MANUAL_STEP = (
     f"[addon] manual step: download the addon zip from {PAGE}\n"
     "          and install via Blender > Preferences > Add-ons > Install.\n"
@@ -269,7 +271,9 @@ def test_a_release_with_nothing_to_download_is_a_failure(monkeypatch, tmp_path, 
     net = _Net(monkeypatch, archive=_zip(RELEASE_ZIP), release={"assets": [notes]})
     assert _install([addons]) is False
     assert capsys.readouterr().out == (
-        QUERYING + "[addon] no downloadable zip asset found in the latest release\n"
+        QUERYING
+        + "[addon] no downloadable zip asset found in the latest release\n"
+        + MANUAL_STEP
     )
     assert net.urls() == [API]
     assert not addons.exists()
@@ -280,7 +284,9 @@ def test_a_release_with_nothing_to_download_is_a_failure(monkeypatch, tmp_path, 
     assert _tree(addons) == _under("io_scene_importldraw", PACKAGE_TREE)
 
 
-def test_a_failed_download_names_the_error(monkeypatch, tmp_path, capsys):
+def test_a_failed_download_names_the_error_and_the_manual_step(
+    monkeypatch, tmp_path, capsys
+):
     addons = tmp_path / "addons"
     net = _Net(
         monkeypatch,
@@ -289,7 +295,10 @@ def test_a_failed_download_names_the_error(monkeypatch, tmp_path, capsys):
     )
     assert _install([addons]) is False
     assert capsys.readouterr().out == (
-        QUERYING + DOWNLOADING + "[addon] download FAILED: connection reset by peer\n"
+        QUERYING
+        + DOWNLOADING
+        + "[addon] download FAILED: connection reset by peer\n"
+        + MANUAL_STEP
     )
     assert net.urls() == [API, ASSET]
     assert not addons.exists()
@@ -309,6 +318,7 @@ def test_an_archive_with_no_package_installs_nothing(monkeypatch, tmp_path, caps
         QUERYING
         + DOWNLOADING
         + "[addon] could not locate the addon package inside the zip\n"
+        + MANUAL_STEP
     )
     assert not addons.exists()
 
@@ -358,6 +368,7 @@ def test_a_package_root_without_init_py_fails_and_names_the_missing_file(
         + DOWNLOADING
         + f"[addon] installing into {dest}\n"
         + f"[addon] WARNING: {dest}/__init__.py missing after install\n"
+        + MANUAL_STEP
     )
     assert _tree(dest) == {"logo": None, "logo/logo3.dat": "0 logo\n"}
 

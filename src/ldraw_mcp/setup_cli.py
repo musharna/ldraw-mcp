@@ -184,19 +184,23 @@ def install_importldraw_addon(addon_dirs: list[Path], force: bool = False) -> bo
         )
         return True
 
+    # Every failure from here on prints this: a failed setup ends with "see
+    # messages above for manual steps".
+    manual_step = (
+        f"[addon] manual step: download the addon zip from {IMPORTLDRAW_RELEASES_PAGE}\n"
+        "          and install via Blender > Preferences > Add-ons > Install."
+    )
     _log(f"[addon] querying {IMPORTLDRAW_LATEST_API} ...")
     try:
         asset_url = _find_addon_asset_url()
     except Exception as exc:  # noqa: BLE001
         _log(f"[addon] could not query GitHub release: {exc}")
-        _log(
-            f"[addon] manual step: download the addon zip from {IMPORTLDRAW_RELEASES_PAGE}\n"
-            "          and install via Blender > Preferences > Add-ons > Install."
-        )
+        _log(manual_step)
         return False
 
     if not asset_url:
         _log("[addon] no downloadable zip asset found in the latest release")
+        _log(manual_step)
         return False
 
     _log(f"[addon] downloading {asset_url} ...")
@@ -206,6 +210,7 @@ def install_importldraw_addon(addon_dirs: list[Path], force: bool = False) -> bo
             data = resp.read()
     except Exception as exc:  # noqa: BLE001
         _log(f"[addon] download FAILED: {exc}")
+        _log(manual_step)
         return False
 
     ok = True
@@ -214,6 +219,7 @@ def install_importldraw_addon(addon_dirs: list[Path], force: bool = False) -> bo
             prefix = _addon_root_in_zip(zf)
             if prefix is None:
                 _log("[addon] could not locate the addon package inside the zip")
+                _log(manual_step)
                 return False
             rels = [
                 (n, n[len(prefix) :])
@@ -237,15 +243,14 @@ def install_importldraw_addon(addon_dirs: list[Path], force: bool = False) -> bo
     # the same as a zip-slip member, not a crash (#41).
     except (zipfile.BadZipFile, ValueError, OSError) as exc:
         _log(f"[addon] refusing the downloaded archive: {exc}")
-        _log(
-            f"[addon] manual step: download the addon zip from {IMPORTLDRAW_RELEASES_PAGE}\n"
-            "          and install via Blender > Preferences > Add-ons > Install."
-        )
+        _log(manual_step)
         return False
     if ok:
         _log(
             "[addon] installed. Enable it in Blender > Preferences > Add-ons if needed."
         )
+    else:
+        _log(manual_step)
     return ok
 
 

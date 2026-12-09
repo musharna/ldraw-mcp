@@ -10,6 +10,14 @@
   `640.0` or `True` used to pass the check and then fail inside Blender, whose
   command line parses them with `int()`. The MCP tools are unchanged; their
   arguments are typed before they reach this check.
+- **Every failed addon install now prints the manual step.**
+  `ldraw-mcp-setup` ends a failed run with "see messages above for manual
+  steps", but when the addon download failed, the latest release had no zip,
+  or the zip held no addon package, no step was printed. Those failures now
+  print the step the other addon failures already printed: download the
+  addon zip from the ImportLDraw releases page and install it with Blender >
+  Preferences > Add-ons > Install. Found while killing the surviving
+  mutants of `setup_cli.install_importldraw_addon` (#40).
 
 ## 0.4.0
 

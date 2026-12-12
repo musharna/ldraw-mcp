@@ -1,0 +1,6 @@
+# Benchmark only: pyldraw, the original Python LDraw package (last release
+# 2019). Needs Python 3.9 (imp, attrdict) and TAG_NAME=0.8.2 at build time
+# (its setup.py reads its version from it); bench/run.py sets both.
+pyldraw==0.8.2
+# pyldraw imports pkg_resources, which setuptools 81 removed
+setuptools<81

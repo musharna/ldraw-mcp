@@ -17,3 +17,6 @@ venv/
 # generated at test time -- see tests/test_blank_frame_guard.py for why they
 # cannot be synthesised.
 !tests/data/*.png
+
+# benchmark virtualenvs, LDraw library download, raw results (bench/run.py)
+bench/.work/

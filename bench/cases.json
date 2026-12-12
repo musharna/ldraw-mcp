@@ -1,0 +1,110 @@
+{
+  "_about": "Known answers for the benchmark. A BOM row is [part, colour, quantity]: part is the file name lower-cased without .dat, colour is the LDraw code, or '#RRGGBB' for a direct colour (0x2RRGGBB). Answers for c01-c09 follow from the LDraw file format (https://www.ldraw.org/article/218.html) and the MPD spec (https://www.ldraw.org/article/47.html); each `why` says which rule. Public models come from the LDraw library itself (models/ in the ldraw-parts 2303 package bench/run.py downloads); their answer is the file's own type-1 lines, and car.ldr's per-part counts also match the inventory pyldraw 0.8.2 ships as tests/test_data/car.inv (61 parts, 26 lines), written independently of this repo.",
+  "bom": [
+    {
+      "id": "c01_flat",
+      "file": "cases/c01_flat.ldr",
+      "why": "one line, one part",
+      "expect": {"rows": [["3001", 4, 2], ["3004", 1, 1]]}
+    },
+    {
+      "id": "c02_mpd_multiplicity",
+      "file": "cases/c02_mpd_multiplicity.mpd",
+      "why": "MPD: a sub-model placed twice counts twice; colour 16 takes the placing line's colour",
+      "expect": {"rows": [["3001", 4, 1], ["3001", 1, 1], ["3001", 14, 1], ["3004", 15, 2]]}
+    },
+    {
+      "id": "c03_mpd_nested",
+      "file": "cases/c03_mpd_nested.mpd",
+      "why": "multiplicity multiplies through nesting (2 x 3); 16 inherits through two levels",
+      "expect": {"rows": [["3001", 2, 6], ["3004", 0, 2]]}
+    },
+    {
+      "id": "c04_direct_colour",
+      "file": "cases/c04_direct_colour.mpd",
+      "why": "0x2RRGGBB is a colour in its own right, and colour 16 inherits it",
+      "expect": {"rows": [["3001", "#FF8800", 2]]}
+    },
+    {
+      "id": "c05_names",
+      "file": "cases/c05_names.mpd",
+      "why": "file names are case-insensitive; a sub-model name may contain spaces",
+      "expect": {"rows": [["3001", 4, 3]]}
+    },
+    {
+      "id": "c06_sibling",
+      "file": "cases/c06_sibling/model.ldr",
+      "why": "a referenced .ldr in the model's folder is a sub-model, as LDraw editors resolve it",
+      "expect": {"rows": [["3001", 4, 1], ["3001", 1, 1], ["3004", 15, 2]]}
+    },
+    {
+      "id": "c07_cycle",
+      "file": "cases/c07_cycle.mpd",
+      "why": "a reference cycle has no finite parts list: the tool must say so (error or diagnostic), not return counts silently",
+      "expect": {"cycle": true}
+    },
+    {
+      "id": "c08_missing_part",
+      "file": "cases/c08_missing_part.ldr",
+      "why": "a part the library lacks is still a part of the model: count it and name it",
+      "expect": {"rows": [["3001", 4, 1], ["99999zz", 4, 1]], "missing": ["99999zz"]}
+    },
+    {
+      "id": "c09_unknown_colour",
+      "file": "cases/c09_unknown_colour.ldr",
+      "why": "a colour LDConfig.ldr does not define is still that colour: count it and name it",
+      "expect": {"rows": [["3001", 4, 1], ["3001", 9999, 1]], "unknown_colours": [9999]}
+    },
+    {
+      "id": "p01_car",
+      "file": "@library/models/car.ldr",
+      "sha256": "511137478f2e37a3bc6aebc636148fe4b288d93c6254e91732d88f6cad485e2f",
+      "why": "LDraw's own sample model (flat, 61 parts)",
+      "expect": {"rows": [
+        ["3004", 4, 2], ["3005", 4, 2], ["3020", 0, 1], ["3020", 4, 1], ["3021", 4, 1],
+        ["3023", 0, 2], ["3023", 4, 6], ["3024", 0, 2], ["3024", 36, 2], ["3024", 4, 2],
+        ["3024", 46, 4], ["3031", 0, 1], ["3068b", 4, 1], ["3623", 4, 4], ["3641", 0, 4],
+        ["3710", 0, 1], ["3710", 4, 1], ["3788", 4, 2], ["3821", 4, 1], ["3822", 4, 1],
+        ["3823", 39, 2], ["3829c01", 4, 1], ["3937", 7, 1], ["3938", 7, 1], ["4070", 4, 2],
+        ["4079", 1, 1], ["4213", 0, 1], ["4214", 0, 1], ["4315", 0, 2], ["4600", 7, 2],
+        ["4624", 7, 4], ["6141", 46, 2]
+      ]}
+    },
+    {
+      "id": "p02_pyramid",
+      "file": "@library/models/pyramid.ldr",
+      "sha256": "1cc94eee33ca238ec787c67e279e95116aff9d11e784f53f2d523ce7a1c9f23d",
+      "why": "LDraw's own sample model (flat, 13 parts)",
+      "expect": {"rows": [["3001", 1, 6], ["3001", 4, 4], ["3001", 14, 2], ["3003", 0, 1]]}
+    },
+    {
+      "id": "s01_large_mpd",
+      "file": "@generated/s01_large.mpd",
+      "why": "generated: 100 sub-models x 5 placements x 50 parts = 25,000 parts; answer by construction (bench/run.py, make_large_mpd)",
+      "expect": "@generated"
+    }
+  ],
+  "names": {
+    "_why": "with the library present, c01's rows carry the part description (the part file's first line, compared with runs of spaces collapsed) and the colour name from LDConfig.ldr",
+    "case": "c01_flat",
+    "description": {"3001": "Brick 2 x 4", "3004": "Brick 1 x 2"},
+    "colour_name": {"4": "Red", "1": "Blue"}
+  },
+  "colour": [
+    {"query": "4", "why": "by code", "expect": {"codes_first": [4], "rgb": {"4": "#B40000"}}},
+    {"query": "Dark_Blue", "why": "by exact LDConfig name", "expect": {"codes_first": [272]}},
+    {"query": "dark blue", "why": "by name as a person types it", "expect": {"codes_first": [272]}},
+    {"query": "blue", "why": "by part of a name: must include Blue and Dark_Blue", "expect": {"codes_include": [1, 272]}},
+    {"query": "0x2FF8800", "why": "a direct colour", "expect": {"rgb_first": "#FF8800"}},
+    {"query": "9999", "why": "a code LDConfig.ldr does not define: no match, no crash", "expect": {"empty": true}}
+  ],
+  "search": [
+    {"query": "brick 2 x 4", "target": "3001", "why": "description words in order"},
+    {"query": "Brick  2 x  4", "target": "3001", "why": "description exactly as the header pads it"},
+    {"query": "2 x 4 brick", "target": "3001", "why": "same words, different order"},
+    {"query": "3001", "target": "3001", "why": "by part number"},
+    {"query": "headlight", "target": "4070", "why": "one word"},
+    {"query": "brick 1 x 1 headlight", "target": "4070", "why": "words that are not adjacent in the description"}
+  ],
+  "search_limit": 50
+}

@@ -1,0 +1,4 @@
+0 c08: a part the library does not have must be counted and named, not dropped
+0 Name: c08_missing_part.ldr
+1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat
+1 4 0 -24 0 1 0 0 0 1 0 0 0 1 99999zz.dat

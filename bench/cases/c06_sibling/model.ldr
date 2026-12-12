@@ -1,0 +1,4 @@
+0 c06: a sub-model kept as a separate file next to the model
+0 Name: model.ldr
+1 4 0 0 0 1 0 0 0 1 0 0 0 1 wing.ldr
+1 1 80 0 0 1 0 0 0 1 0 0 0 1 wing.ldr

@@ -1,0 +1,3 @@
+# Benchmark only: brickscape, an MCP server for designing LEGO builds; it
+# depends on ldraw-mcp itself (for rendering). Own virtualenv, see bench/run.py.
+brickscape==0.1.4

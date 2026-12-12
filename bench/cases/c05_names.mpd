@@ -1,0 +1,9 @@
+0 FILE Main Model.ldr
+0 c05: names compare case-insensitively; a sub-model name may contain spaces
+1 4 0 0 0 1 0 0 0 1 0 0 0 1 sub model.LDR
+1 4 0 -24 0 1 0 0 0 1 0 0 0 1 3001.DAT
+1 4 0 -48 0 1 0 0 0 1 0 0 0 1 3001.dat
+0 NOFILE
+0 FILE Sub Model.ldr
+1 16 0 0 0 1 0 0 0 1 0 0 0 1 3001.Dat
+0 NOFILE

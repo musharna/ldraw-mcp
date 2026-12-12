@@ -6,6 +6,12 @@ success stops at the first name, never tries the fallback, and never reaches its
 "addon not found" error -- the render then dies later on an unrelated missing operator.
 
 blender_script.py runs inside Blender, so bpy and addon_utils are faked in sys.modules.
+
+Mutation #40: the fake recorded only the name, so `default_set=True` could be
+dropped or falsified, and the refusal was matched by a fragment. Each call is
+now recorded whole (name and keyword arguments) and the refusal compared
+exactly. `default_set=True` is what enables the add-on in the session's
+preferences, not only registers its module.
 """
 
 import importlib
@@ -30,8 +36,8 @@ def _forget_blender_script():
 def _load(monkeypatch, installed):
     calls = []
 
-    def enable(name, default_set=False):
-        calls.append(name)
+    def enable(name, **kwargs):
+        calls.append((name, kwargs))
         return types.ModuleType(name) if name in installed else None
 
     monkeypatch.setitem(sys.modules, "bpy", types.ModuleType("bpy"))
@@ -44,18 +50,30 @@ def _load(monkeypatch, installed):
 
 def test_first_name_installed_stops_there(monkeypatch):
     mod, calls = _load(monkeypatch, {"io_scene_importldraw"})
-    mod.enable_addon()
-    assert calls == ["io_scene_importldraw"]
+    assert mod.enable_addon().__name__ == "io_scene_importldraw"
+    assert calls == [("io_scene_importldraw", {"default_set": True})]
 
 
 def test_falls_back_when_first_name_returns_none(monkeypatch):
     mod, calls = _load(monkeypatch, {"importldraw"})
-    mod.enable_addon()
-    assert calls == ["io_scene_importldraw", "importldraw"]
+    assert mod.enable_addon().__name__ == "importldraw"
+    assert calls == [
+        ("io_scene_importldraw", {"default_set": True}),
+        ("importldraw", {"default_set": True}),
+    ]
 
 
 def test_raises_when_every_name_returns_none(monkeypatch):
     mod, calls = _load(monkeypatch, set())
-    with pytest.raises(RuntimeError, match="ImportLDraw addon not found"):
+    with pytest.raises(RuntimeError) as info:
         mod.enable_addon()
-    assert calls == ["io_scene_importldraw", "importldraw"]
+    assert str(info.value) == "ImportLDraw addon not found in Blender addons"
+    assert calls == [
+        ("io_scene_importldraw", {"default_set": True}),
+        ("importldraw", {"default_set": True}),
+    ]
+
+    # Positive control, same test: once the first name is installed it is
+    # the module returned.
+    mod, calls = _load(monkeypatch, {"io_scene_importldraw"})
+    assert mod.enable_addon().__name__ == "io_scene_importldraw"

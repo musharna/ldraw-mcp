@@ -1,0 +1,8 @@
+0 FILE main.ldr
+0 c04: a direct colour (0x2RRGGBB) on a part and inherited through colour 16
+1 0x2FF8800 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat
+1 0x2FF8800 0 -24 0 1 0 0 0 1 0 0 0 1 block.ldr
+0 NOFILE
+0 FILE block.ldr
+1 16 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat
+0 NOFILE

@@ -1,0 +1,11 @@
+0 FILE main.ldr
+0 c02: one sub-model placed twice, in two colours; colour 16 inside it inherits
+1 4 0 0 0 1 0 0 0 1 0 0 0 1 wheel.ldr
+1 1 80 0 0 1 0 0 0 1 0 0 0 1 wheel.ldr
+1 14 0 -24 0 1 0 0 0 1 0 0 0 1 3001.dat
+0 NOFILE
+0 FILE wheel.ldr
+0 wheel
+1 16 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat
+1 15 0 -24 0 1 0 0 0 1 0 0 0 1 3004.dat
+0 NOFILE

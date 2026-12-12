@@ -1,0 +1,5 @@
+0 c01: a flat model, two parts, two colours
+0 Name: c01_flat.ldr
+1 4 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat
+1 4 0 -24 0 1 0 0 0 1 0 0 0 1 3001.dat
+1 1 0 -48 0 1 0 0 0 1 0 0 0 1 3004.dat

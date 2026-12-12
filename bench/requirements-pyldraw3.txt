@@ -1,0 +1,3 @@
+# Benchmark only: pyldraw3, the maintained successor of pyldraw (BOM, part
+# catalog, colours). Installed into its own virtualenv by bench/run.py.
+pyldraw3==1.7.0

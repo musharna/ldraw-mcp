@@ -7,7 +7,13 @@ tests compare that command whole); these read it back the way the script does.
 
 `sys.argv` is set the way Blender leaves it: Blender's own options first, then
 `--`, then the script's.
+
+The parser does not name its program, so argparse does: from `sys.argv[0]`,
+or on Python 3.14 from `__main__` when run as `python -m` (`python -m pytest`
+here). `_prog()` asks argparse the same question rather than assume either.
 """
+
+import argparse
 
 import blender_fake
 import pytest
@@ -15,7 +21,7 @@ import pytest
 BLENDER = ["blender", "-b", "--factory-startup", "-P", "/x/blender_script.py", "--"]
 
 USAGE = (
-    "usage: blender [-h] --ldr LDR --out OUT [--azimuths AZIMUTHS] "
+    "usage: {prog} [-h] --ldr LDR --out OUT [--azimuths AZIMUTHS] "
     "[--elevation ELEVATION] [--samples SAMPLES] [--resolution RESOLUTION] "
     "[--ldraw-dir LDRAW_DIR]\n"
 )
@@ -42,6 +48,10 @@ def script(monkeypatch, tmp_path):
     monkeypatch.setenv("NO_COLOR", "1")
     monkeypatch.delenv("FORCE_COLOR", raising=False)
     return blender_fake.load(monkeypatch)
+
+
+def _prog():
+    return argparse.ArgumentParser().prog
 
 
 def _parse(monkeypatch, script, argv):
@@ -111,7 +121,8 @@ def test_a_missing_required_option_is_refused_by_name_and_both_given_is_not(
         _parse(monkeypatch, script, BLENDER + given)
     assert info.value.code == 2
     assert capsys.readouterr().err == (
-        USAGE + f"blender: error: the following arguments are required: {named}\n"
+        USAGE.format(prog=_prog())
+        + f"{_prog()}: error: the following arguments are required: {named}\n"
     )
     # Positive control, same test.
     assert (
@@ -129,7 +140,8 @@ def test_without_the_separator_blenders_own_options_are_not_read_as_the_scripts(
         _parse(monkeypatch, script, ["blender", "--ldr", "m.ldr", "--out", "v"])
     assert info.value.code == 2
     assert capsys.readouterr().err == (
-        USAGE + "blender: error: the following arguments are required: --ldr, --out\n"
+        USAGE.format(prog=_prog())
+        + f"{_prog()}: error: the following arguments are required: --ldr, --out\n"
     )
 
 
@@ -137,4 +149,4 @@ def test_help_names_every_option(monkeypatch, script, capsys):
     with pytest.raises(SystemExit) as info:
         _parse(monkeypatch, script, BLENDER + ["--help"])
     assert info.value.code == 0
-    assert capsys.readouterr().out == HELP
+    assert capsys.readouterr().out == HELP.format(prog=_prog())

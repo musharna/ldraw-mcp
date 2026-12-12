@@ -102,7 +102,8 @@ def work(job, out):
     # a fresh Parts so the first search pays for building the catalog, as a
     # first search in a new process would
     fresh = Parts(job["parts_lst"])
-    out["speed"]["search"] = timed(lambda: fresh.catalog.search(q, limit=limit))
+    # the same call the correctness table ran: the whole match list, then the cut
+    out["speed"]["search"] = timed(lambda: search_result(fresh.catalog, q, limit))
     out["speed"]["colour"] = timed(lambda: parts.colours_by_name.get("Dark_Blue"))
 
 

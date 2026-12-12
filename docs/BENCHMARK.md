@@ -146,13 +146,13 @@ Measured on x86_64 Linux, 4 CPUs, one process per tool, wall-clock `perf_counter
 
 | operation | ldraw-mcp | pyldraw3 | brickscape | pyldraw |
 |---|---|---|---|---|
-| load a library index before the first call (one-off) | none: reads files per call | 65.95 ms | none: reads files per call | 85.22 ms |
-| BOM `p01_car` (61 parts), median | 658.3 µs | 4.00 ms | 754.9 µs | 108.56 ms |
-| BOM `s01_large_mpd` (25,000 parts), first call | 9.96 ms | 473.57 ms | 232.53 ms | 304.42 ms |
-| BOM `s01_large_mpd`, median | 9.84 ms | 481.60 ms | 195.33 ms | 319.67 ms |
-| part search, first call in a fresh process state | 276.40 ms | 2.80 s | 168.89 ms | – |
-| part search, median after that | 52.21 ms | 9.21 ms | 4.18 ms | – |
-| colour lookup by name, median | 38.1 µs | 0.1 µs | 0.6 µs | 0.1 µs |
+| load a library index before the first call (one-off) | none: reads files per call | 69.22 ms | none: reads files per call | 85.58 ms |
+| BOM `p01_car` (61 parts), median | 647.6 µs | 3.98 ms | 756.4 µs | 119.04 ms |
+| BOM `s01_large_mpd` (25,000 parts), first call | 9.84 ms | 471.73 ms | 244.27 ms | 305.70 ms |
+| BOM `s01_large_mpd`, median | 9.71 ms | 472.01 ms | 202.50 ms | 312.96 ms |
+| part search, first call in a fresh process state | 273.95 ms | 2.75 s | 247.18 ms | – |
+| part search, median after that | 55.32 ms | 9.67 ms | 4.26 ms | – |
+| colour lookup by name, median | 38.4 µs | 0.1 µs | 0.7 µs | 0.1 µs |
 <!-- bench:speed:end -->
 
 ## Summary
@@ -188,7 +188,8 @@ and brickscape are within a few tenths of a millisecond of each other. **Part
 search is slower in ldraw-mcp.** A repeated search takes about 50 ms, against
 about 4 ms in brickscape and 9 ms in pyldraw3. ldraw-mcp stats all 16,882 part
 files on every search, so a part rewritten in place is picked up. On the first
-search brickscape is also faster (about 170 ms against 280 ms). pyldraw3's
+search brickscape was also faster in every run (170–250 ms against about
+275 ms). pyldraw3's
 first search takes about 3 s, because it opens every part file to categorise
 it. ldraw-mcp's colour lookup by name (about 40 µs) is slower than the
 dictionary lookups the others do (under 1 µs). That makes no practical

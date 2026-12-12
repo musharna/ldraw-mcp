@@ -447,30 +447,39 @@ def score_bom(case: dict, res: dict, lib: Path) -> tuple[str, str]:
     if res.get("error"):
         return FAIL, res["error"]
     rows = res.get("rows") or []
-    by_desc = bool(rows) and rows[0][0] is None
-    if by_desc:  # pyldraw: description + quantity only
-        want = Counter()
-        for part, _colour, qty in exp["rows"]:
-            want[(describe(lib, part), "*")] += qty
-        got = Counter()
-        for r in rows:
-            got[(collapse(r[3]), "*")] += r[2]
-        if got != want:
-            return FAIL, "by description: " + _diff(want, got)
+    # The row's key in the shape the tool reports: pyldraw gives description and
+    # quantity only, the others part and colour. Every check below runs on the
+    # key, so neither shape can skip one.
+    if rows and rows[0][0] is None:  # pyldraw: description + quantity only
+
+        def key_of(part, colour, description):
+            return (collapse(description), "*")
+
+        prefix = "by description: "
         verdict, note = (
             PARTIAL,
             "counts right; no part numbers or colours in its output",
         )
+        want_keys = [key_of(None, None, describe(lib, p)) for p, _c, _n in exp["rows"]]
     else:
-        keys = [(r[0], r[1]) for r in rows]
-        dup = [k for k, n in Counter(keys).items() if n > 1]
-        if dup:
-            return FAIL, f"one part/colour split over several rows: {_fmt_key(dup[0])}"
-        got = Counter({(r[0], r[1]): r[2] for r in rows})
-        want = Counter({(p, c): n for p, c, n in exp["rows"]})
-        if got != want:
-            return FAIL, _diff(want, got)
+
+        def key_of(part, colour, description):
+            return (part, colour)
+
+        prefix = ""
         verdict, note = PASS, ""
+        want_keys = [key_of(p, c, None) for p, c, _n in exp["rows"]]
+    keys = [key_of(r[0], r[1], r[3]) for r in rows]
+    dup = [k for k, n in Counter(keys).items() if n > 1]
+    if dup:
+        return FAIL, f"{prefix}one row split over several: {_fmt_key(dup[0])}"
+    got, want = Counter(), Counter()
+    for k, r in zip(keys, rows, strict=True):
+        got[k] += r[2]
+    for k, (_p, _c, n) in zip(want_keys, exp["rows"], strict=True):
+        want[k] += n
+    if got != want:
+        return FAIL, prefix + _diff(want, got)
     for field, label in (
         ("missing", "missing part"),
         ("unknown_colours", "unknown colour"),
@@ -494,7 +503,7 @@ def score_names(cases: dict, res: dict) -> tuple[str, str]:
     if not rows:
         return FAIL, got.get("error", "no rows")
     if rows[0][0] is None:
-        descs = sorted(collapse(r[3]) for r in rows)
+        descs = sorted(str(collapse(r[3])) for r in rows)
         want = sorted(spec["description"].values())
         return (
             (PARTIAL, "descriptions only, no colour names")
@@ -506,8 +515,8 @@ def score_names(cases: dict, res: dict) -> tuple[str, str]:
         if collapse(desc) != spec["description"].get(part):
             bad.append(f"{part} description {desc!r}")
     for part, colour, _qty, desc, cname in rows:
-        want = spec["colour_name"].get(str(colour))
-        if cname is None or collapse(cname).lower() != want.lower():
+        want = spec["colour_name"].get(str(colour))  # None: a colour c01 does not hold
+        if want is None or cname is None or collapse(cname).lower() != want.lower():
             bad.append(f"colour {colour} name {cname!r}")
     return (FAIL, "; ".join(bad)) if bad else (PASS, "")
 
@@ -559,6 +568,29 @@ def score_search(case: dict, res: dict, limit: int) -> tuple[str, str]:
 # --------------------------------------------------------------------------
 
 
+def _keyed_rows(exp):
+    """The known answer as the part/colour-keyed rows three adapters emit."""
+    return [[p, c, n, None, None] for p, c, n in exp["rows"]]
+
+
+def _described_rows(exp, lib):
+    """The known answer as pyldraw's rows: one per description, no part or colour."""
+    by_desc = Counter()
+    for part, _colour, qty in exp["rows"]:
+        by_desc[describe(lib, part)] += qty
+    return [[None, None, n, d, None] for d, n in by_desc.items()]
+
+
+def _result(exp, rows):
+    """An adapter result carrying `rows` and every field the case asks to be named."""
+    return {
+        "rows": json.loads(json.dumps(rows)),
+        "missing": exp.get("missing"),
+        "unknown_colours": exp.get("unknown_colours"),
+        "cycle": False,
+    }
+
+
 def selftest(lib: Path | None):
     """Controls for the bench's own checks (CLAUDE.md section 2).
 
@@ -567,6 +599,7 @@ def selftest(lib: Path | None):
     with the guard off. Runs before every benchmark; a broken control stops it.
     """
     cases = json.loads((HERE / "cases.json").read_text())
+    lib = lib or Path("/nonexistent")  # no library: every description is None
     for case in cases["bom"]:
         exp = case["expect"]
         if exp == "@generated":
@@ -574,30 +607,49 @@ def selftest(lib: Path | None):
         if exp.get("cycle"):
             ok = {"cycle": True}
             bad = {"rows": [["3001", 4, 99, None, None]], "cycle": False}
-        else:
-            ok = {
-                "rows": [[p, c, n, None, None] for p, c, n in exp["rows"]],
-                "missing": exp.get("missing"),
-                "unknown_colours": exp.get("unknown_colours"),
-                "cycle": False,
-            }
-            bad = json.loads(json.dumps(ok))
+            assert score_bom(case, ok, lib)[0] == PASS, case["id"]
+            assert score_bom(case, bad, lib)[0] == FAIL, case["id"]
+            continue
+        # Both row shapes score_bom reads, each beside a wrong count: keyed by
+        # part and colour (three tools), and by description only (pyldraw).
+        for shape, rows, right in (
+            ("keyed", _keyed_rows(exp), PASS),
+            ("by description", _described_rows(exp, lib), PARTIAL),
+        ):
+            ok = _result(exp, rows)
+            bad = _result(exp, rows)
             bad["rows"][0][2] += 1
-        assert score_bom(case, ok, lib or Path("/nonexistent"))[0] == PASS, case["id"]
-        assert score_bom(case, bad, lib or Path("/nonexistent"))[0] == FAIL, case["id"]
-        if "missing" in exp:
-            silent = dict(ok, missing=None)
-            assert score_bom(case, silent, Path("/nonexistent"))[0] == PARTIAL, case[
-                "id"
-            ]
-    split = {
-        "rows": [["3001", 4, 2, None, None], ["3001", 4, 1, None, None]],
-        "cycle": False,
-    }
+            assert score_bom(case, ok, lib)[0] == right, (case["id"], shape)
+            assert score_bom(case, bad, lib)[0] == FAIL, (case["id"], shape)
+        # Every field a case asks a tool to name, left unnamed: counted, not named.
+        for field in ("missing", "unknown_colours"):
+            if field in exp:
+                silent = dict(_result(exp, _keyed_rows(exp)), **{field: None})
+                assert score_bom(case, silent, lib)[0] == PARTIAL, (case["id"], field)
+    # c05's one row (3001, colour 4, 3) split 2 + 1: right total, wrong rows,
+    # in each shape. The total alone cannot tell, so only the split check can.
     c05 = next(c for c in cases["bom"] if c["id"] == "c05_names")
-    assert score_bom(c05, split, Path("/nonexistent"))[0] == FAIL, (
-        "a split row must fail"
-    )
+    for shape, rows in (
+        ("keyed", _keyed_rows(c05["expect"])),
+        ("by description", _described_rows(c05["expect"], lib)),
+    ):
+        assert len(rows) == 1 and rows[0][2] == 3, shape
+        split = _result(
+            c05["expect"],
+            [[*rows[0][:2], 2, *rows[0][3:]], [*rows[0][:2], 1, *rows[0][3:]]],
+        )
+        assert score_bom(c05, split, lib)[0] == FAIL, f"a split row must fail ({shape})"
+    # Names: the right ones pass; a colour the answer does not map fails, not crashes.
+    spec = cases["names"]
+    named = [
+        [p, c, n, spec["description"][p], spec["colour_name"][str(c)]]
+        for p, c, n in next(c for c in cases["bom"] if c["id"] == spec["case"])[
+            "expect"
+        ]["rows"]
+    ]
+    assert score_names(cases, {"bom": {spec["case"]: {"rows": named}}})[0] == PASS
+    stray = [*named, ["3001", 9999, 1, spec["description"]["3001"], "Unknown"]]
+    assert score_names(cases, {"bom": {spec["case"]: {"rows": stray}}})[0] == FAIL
 
     probe = (
         "import socket, sys\n"

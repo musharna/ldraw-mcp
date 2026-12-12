@@ -42,3 +42,50 @@ def load(monkeypatch, *, bpy=None, addon_utils=None, mathutils=None):
     _forget(monkeypatch, sys.modules, BOM_COPY)
     _forget(monkeypatch, ldraw_mcp, "blender_script", attr=True)
     return importlib.import_module(SCRIPT)
+
+
+# ---------------------------------------------------------------- mathutils
+
+
+class Vector(tuple):
+    """`mathutils.Vector`: a tuple of floats; `to_track_quat` records its arguments."""
+
+    def __new__(cls, values):
+        return super().__new__(cls, (float(v) for v in values))
+
+    def to_track_quat(self, track, up):
+        return _TrackQuat(self, track, up)
+
+
+class _TrackQuat:
+    def __init__(self, direction, track, up):
+        self.direction, self.track, self.up = direction, track, up
+
+    def to_euler(self):
+        # What the camera's rotation_euler is set to, made comparable: the
+        # direction it was aimed along and the two axes named.
+        return ("euler", tuple(self.direction), self.track, self.up)
+
+
+class Matrix:
+    """`obj.matrix_world`: a uniform scale, then a translation."""
+
+    def __init__(self, scale=1.0, offset=(0.0, 0.0, 0.0)):
+        self.scale, self.offset = scale, offset
+
+    def __matmul__(self, v):
+        return Vector(self.scale * c + o for c, o in zip(v, self.offset, strict=True))
+
+
+def mathutils_module():
+    return types.SimpleNamespace(Vector=Vector, Matrix=Matrix)
+
+
+UNIT_BOX = [(x, y, z) for x in (-1.0, 1.0) for y in (-1.0, 1.0) for z in (-1.0, 1.0)]
+
+
+def obj(type_, matrix=None, box=UNIT_BOX, name="obj"):
+    """A scene object with Blender's 8-corner local `bound_box`."""
+    return types.SimpleNamespace(
+        name=name, type=type_, bound_box=list(box), matrix_world=matrix or Matrix()
+    )

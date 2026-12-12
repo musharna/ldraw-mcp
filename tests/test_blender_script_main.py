@@ -1,0 +1,227 @@
+"""`blender_script.main`: the whole render script, run in-process against a fake Blender.
+
+No in-process test called it, so all 203 of its mutants had no test in the
+nightly run (#40): it runs only as the Blender subprocess, where mutmut cannot
+see a call, and the Blender tests read only the PNGs it leaves behind.
+
+`blender_fake.FakeBlender` journals every operator, `enable` and `link` call
+and leaves every property it is never given as UNSET, so the scene, the light,
+the camera and each rendered view are compared whole here. The expected
+camera positions are computed independently below, from the stated geometry:
+a box from (0, 2, 4) to (2, 6, 5), a 60 degree field of view, elevation 30.
+"""
+
+import json
+import math
+import sys
+
+import blender_fake
+import pytest
+from blender_fake import UNSET, FakeBlender, Matrix, obj
+
+LO, HI = (0.0, 2.0, 4.0), (2.0, 6.0, 5.0)
+BOX = [(x, y, z) for x in (0.0, 2.0) for y in (2.0, 6.0) for z in (4.0, 5.0)]
+CENTER = (1.0, 4.0, 4.5)
+# Half the box's diagonal, over sin(30 deg) = 1/2, times the 1.1 margin.
+DISTANCE = 1.1 * (math.sqrt(2**2 + 4**2 + 1**2) / 2) / 0.5
+AZIMUTHS = (-60.0, 120.0, 45.0)
+ELEVATION = 30.0
+
+IMPORT_ARGS = {
+    "addEnvironment": False,
+    "positionCamera": False,
+    "importCameras": False,
+    "positionOnGround": True,
+    "useLogoStuds": False,
+    "smoothParts": True,
+    "addGaps": True,
+    "bevelEdges": True,
+    "look": "normal",
+}
+
+
+class _Stdout:
+    """Records each write and flush, in order."""
+
+    def __init__(self):
+        self.events = []
+
+    def write(self, s):
+        self.events.append(("write", s))
+        return len(s)
+
+    def flush(self):
+        self.events.append(("flush",))
+
+    def text(self):
+        return "".join(e[1] for e in self.events if e[0] == "write")
+
+
+def _expected_view(azimuth):
+    e, a = math.radians(ELEVATION), math.radians(azimuth)
+    loc = (
+        CENTER[0] + DISTANCE * math.cos(e) * math.cos(a),
+        CENTER[1] + DISTANCE * math.cos(e) * math.sin(a),
+        CENTER[2] + DISTANCE * math.sin(e),
+    )
+    return loc, tuple(c - p for c, p in zip(CENTER, loc, strict=True))
+
+
+@pytest.fixture
+def run(monkeypatch, tmp_path):
+    model = tmp_path / "model"
+    model.mkdir()
+    lib = tmp_path / "ldraw"
+
+    def run(references, library=None, meshes=None):
+        fake = FakeBlender(
+            monkeypatch,
+            references=references,
+            library=library or {},
+            meshes=[obj("MESH", Matrix(), box=BOX)] if meshes is None else meshes,
+        )
+        script = blender_fake.load(
+            monkeypatch,
+            bpy=fake.bpy,
+            addon_utils=fake.addon_utils,
+            mathutils=blender_fake.mathutils_module(),
+        )
+        argv = [
+            "blender", "-b", "-P", "blender_script.py", "--",
+            "--ldr", str(model / "m.ldr"),
+            "--out", str(tmp_path / "view"),
+            "--azimuths=" + ",".join(str(a) for a in AZIMUTHS),
+            "--elevation", str(ELEVATION),
+            "--samples", "8",
+            "--resolution", "64",
+            "--ldraw-dir", str(lib),
+        ]  # fmt: skip
+        monkeypatch.setattr(sys, "argv", argv)
+        out = _Stdout()
+        monkeypatch.setattr(sys, "stdout", out)
+        # How the run ended: "returned", the exit code, or the error raised.
+        ended = "returned"
+        try:
+            script.main()
+        except SystemExit as exc:
+            ended = exc.code
+        except RuntimeError as exc:
+            ended = exc
+        return fake, out, ended
+
+    run.model, run.lib, run.out = model, lib, tmp_path / "view"
+    return run
+
+
+def _report(missing, refused):
+    return "LDRAW_MCP_REPORT " + json.dumps({"missing": missing, "refused": refused})
+
+
+def test_a_model_is_imported_reported_lit_framed_and_rendered_once_per_azimuth(run):
+    fake, out, code = run(
+        ["3001.dat", "9999.dat"], library={"3001.dat": str(run.lib / "parts/3001.dat")}
+    )
+    assert code == "returned"
+    scene = fake.scene
+
+    # The add-on enabled, the factory reset, the add-on enabled again (the
+    # reset drops it), the import, the light and camera linked, three views.
+    sun, cam = fake.objects
+    journal = [j[:2] if j[0] == "render" else j for j in fake.journal]
+    assert journal == [
+        ("enable", "io_scene_importldraw", {"default_set": True}),
+        ("read_factory_settings", {"use_empty": True}),
+        ("enable", "io_scene_importldraw", {"default_set": True}),
+        (
+            "importldraw",
+            {
+                "filepath": str(run.model / "m.ldr"),
+                "ldrawPath": str(run.lib),
+                **IMPORT_ARGS,
+            },
+        ),
+        ("link", sun),
+        ("link", cam),
+        ("render", {"write_still": True}),
+        ("render", {"write_still": True}),
+        ("render", {"write_still": True}),
+    ]
+
+    # A white world, as the background every frame is drawn on.
+    (world,) = fake.worlds
+    assert scene.world is world
+    assert (world.name, world.use_nodes) == ("World", True)
+    inputs = world.node_tree.nodes["Background"].inputs
+    assert [i.default_value for i in inputs] == [(1, 1, 1, 1), 1.0]
+
+    # Cycles on the CPU, the asked samples and a square frame, not transparent.
+    assert vars(scene.render) | {"filepath": None} == {
+        "engine": "CYCLES",
+        "resolution_x": 64,
+        "resolution_y": 64,
+        "film_transparent": False,
+        "filepath": None,
+    }
+    assert vars(scene.cycles) == {"samples": 8, "device": "CPU"}
+
+    # One sun, angled.
+    (light,) = fake.lights
+    assert (light.name, light.type, light.energy) == ("Sun", "SUN", 4.0)
+    assert (sun.name, sun.data) == ("Sun", light)
+    assert sun.rotation_euler == (math.radians(50), 0, math.radians(-40))
+
+    # The camera, its clip planes scaled from the framing distance.
+    (cam_data,) = fake.cameras
+    assert (cam.name, cam.data, scene.camera) == ("Cam", cam_data, cam)
+    assert cam_data.name == "Cam"
+    assert cam_data.clip_start == pytest.approx(DISTANCE / 100, rel=1e-12)
+    assert cam_data.clip_end == pytest.approx(DISTANCE * 100, rel=1e-12)
+
+    # Each view: where the camera stood, where it looked, where the PNG went.
+    views = [j[2] for j in fake.journal if j[0] == "render"]
+    assert [v["filepath"] for v in views] == [f"{run.out}_{i}.png" for i in range(3)]
+    for azimuth, view in zip(AZIMUTHS, views, strict=True):
+        loc, direction = _expected_view(azimuth)
+        assert view["location"] == pytest.approx(loc, rel=1e-12), azimuth
+        euler, aimed, track, up = view["rotation_euler"]
+        assert (euler, track, up) == ("euler", "-Z", "Y"), azimuth
+        assert aimed == pytest.approx(direction, rel=1e-12), azimuth
+
+    # The report line, flushed before anything renders, then one line per view.
+    report = _report(["9999.dat"], [])
+    assert out.text() == report + "\n" + "".join(
+        f"RENDERED {run.out}_{i}.png\n" for i in range(3)
+    )
+    assert out.events[:3] == [("write", report), ("write", "\n"), ("flush",)]
+
+
+def test_a_refused_reference_is_reported_and_nothing_is_rendered(run):
+    fake, out, code = run(["3001.dat", "..\\secret.ldr", "9999.dat"])
+    assert code == 3
+    refusal = (
+        "reference '../secret.ldr' leaves the model's directory; refusing to follow it"
+    )
+    assert out.text() == _report(["3001.dat", "9999.dat"], [refusal]) + "\n"
+    assert out.events[-1] == ("flush",)
+    # Stopped after the import: no camera, no light, no render.
+    assert [j[0] for j in fake.journal] == [
+        "enable",
+        "read_factory_settings",
+        "enable",
+        "importldraw",
+    ]
+    assert (fake.lights, fake.cameras, fake.scene.camera) == ([], [], UNSET)
+
+    # Positive control, same test: without the refused name the same model renders.
+    fake, out, code = run(["3001.dat", "9999.dat"])
+    assert code == "returned"
+    assert [j[0] for j in fake.journal].count("render") == 3
+
+
+def test_a_model_whose_every_part_is_missing_still_reports_them_before_failing(run):
+    # Nothing imported: the report names what was missing, then the run stops.
+    fake, out, ended = run(["9999.dat", "8888.dat"], meshes=[])
+    assert isinstance(ended, RuntimeError)
+    assert str(ended) == "no mesh objects imported — empty or failed import"
+    assert out.text() == _report(["9999.dat", "8888.dat"], []) + "\n"
+    assert "render" not in [j[0] for j in fake.journal]

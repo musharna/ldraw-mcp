@@ -12,6 +12,7 @@ removed again after the test, so no fake-built module is left cached.
 """
 
 import importlib
+import math
 import sys
 import types
 
@@ -89,3 +90,151 @@ def obj(type_, matrix=None, box=UNIT_BOX, name="obj"):
     return types.SimpleNamespace(
         name=name, type=type_, bound_box=list(box), matrix_world=matrix or Matrix()
     )
+
+
+# ---------------------------------------------------------------- bpy, for main()
+
+UNSET = "<unset>"  # a property main() never assigned reads as this
+LOADER = "io_scene_importldraw.loadldraw.loadldraw"
+
+
+class _Ops:
+    def __init__(self, journal, name, effect=None):
+        self.journal, self.name, self.effect = journal, name, effect
+
+    def __call__(self, **kwargs):
+        self.journal.append((self.name, kwargs))
+        if self.effect:
+            self.effect(kwargs)
+
+
+class FakeBlender:
+    """`bpy` and `addon_utils` as far as `blender_script.main` uses them.
+
+    Every operator call, `enable` and `link` goes into `journal` in order.
+    Properties start as UNSET, so one main() never sets is seen as unset.
+    The import operator looks up each name in `references` through the
+    importer's `FileSystem.locate` (the call main()'s hook replaces), answering
+    from `library`, then adds `meshes` to the scene. `render` records the
+    camera and output path at the moment each view is rendered.
+    """
+
+    def __init__(self, monkeypatch, *, references=(), library=None, meshes=()):
+        self.journal = []
+        self.references, self.library = list(references), dict(library or {})
+        self.meshes = list(meshes)
+
+        scene = types.SimpleNamespace(
+            objects=[],
+            world=UNSET,
+            camera=UNSET,
+            render=types.SimpleNamespace(
+                engine=UNSET,
+                resolution_x=UNSET,
+                resolution_y=UNSET,
+                film_transparent=UNSET,
+                filepath=UNSET,
+            ),
+            cycles=types.SimpleNamespace(samples=UNSET, device=UNSET),
+            collection=types.SimpleNamespace(
+                objects=types.SimpleNamespace(link=self._link)
+            ),
+        )
+        self.scene = scene
+        self.worlds, self.lights, self.cameras, self.objects = [], [], [], []
+
+        bpy = types.ModuleType("bpy")
+        bpy.context = types.SimpleNamespace(scene=scene)
+        bpy.ops = types.SimpleNamespace(
+            wm=types.SimpleNamespace(
+                read_factory_settings=_Ops(self.journal, "read_factory_settings")
+            ),
+            import_scene=types.SimpleNamespace(
+                importldraw=_Ops(self.journal, "importldraw", self._import)
+            ),
+            render=types.SimpleNamespace(
+                render=_Ops(self.journal, "render", self._render)
+            ),
+        )
+        bpy.data = types.SimpleNamespace(
+            worlds=types.SimpleNamespace(new=self._new_world),
+            lights=types.SimpleNamespace(new=self._new_light),
+            cameras=types.SimpleNamespace(new=self._new_camera),
+            objects=types.SimpleNamespace(new=self._new_object),
+        )
+        self.bpy = bpy
+
+        self.addon = types.ModuleType("io_scene_importldraw")
+        self.addon_utils = types.SimpleNamespace(enable=self._enable)
+
+        fake = self
+
+        class FileSystem:
+            @staticmethod
+            def locate(filename, rootPath=None):
+                return fake.library.get(filename)
+
+        loader = types.ModuleType(LOADER)
+        loader.FileSystem = FileSystem
+        self.FileSystem = FileSystem
+        monkeypatch.setitem(sys.modules, LOADER, loader)
+
+    # addon_utils
+    def _enable(self, name, **kwargs):
+        self.journal.append(("enable", name, kwargs))
+        return self.addon if name == "io_scene_importldraw" else None
+
+    # bpy.data
+    def _new_world(self, name):
+        inputs = [types.SimpleNamespace(default_value=UNSET) for _ in range(2)]
+        world = types.SimpleNamespace(
+            name=name,
+            use_nodes=UNSET,
+            node_tree=types.SimpleNamespace(
+                nodes={"Background": types.SimpleNamespace(inputs=inputs)}
+            ),
+        )
+        self.worlds.append(world)
+        return world
+
+    def _new_light(self, name, *, type):
+        light = types.SimpleNamespace(name=name, type=type, energy=UNSET)
+        self.lights.append(light)
+        return light
+
+    def _new_camera(self, name):
+        # sin(60 deg / 2) = 1/2: framing_distance is then 2.2 x the radius
+        # on a square frame.
+        cam = types.SimpleNamespace(
+            name=name, angle=math.pi / 3, clip_start=UNSET, clip_end=UNSET
+        )
+        self.cameras.append(cam)
+        return cam
+
+    def _new_object(self, name, data):
+        ob = types.SimpleNamespace(
+            name=name, data=data, location=UNSET, rotation_euler=UNSET
+        )
+        self.objects.append(ob)
+        return ob
+
+    def _link(self, ob):
+        self.journal.append(("link", ob))
+
+    # operators
+    def _import(self, kwargs):
+        for name in self.references:
+            self.FileSystem.locate(name, "/lib/")
+        self.scene.objects.extend(self.meshes)
+
+    def _render(self, kwargs):
+        cam = self.scene.camera
+        self.journal[-1] = (
+            "render",
+            kwargs,
+            {
+                "location": cam.location,
+                "rotation_euler": cam.rotation_euler,
+                "filepath": self.scene.render.filepath,
+            },
+        )

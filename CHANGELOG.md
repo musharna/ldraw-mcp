@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **`bom.bill_of_materials` names its own keywords when it refuses a call.**
+  Called from Python with neither or both of `path` and `text`, it said "give
+  exactly one of `path` and `ldr`", but `ldr` is the MCP tool's argument and
+  this function rejects it with a `TypeError`. The message now reads "give
+  exactly one of `path` and `text`". The MCP tool is unchanged: it checks its
+  own `path`/`ldr` pair, with its own message, before it calls this. Found
+  while killing the surviving mutants of `bom.bill_of_materials` (#40).
 - **`bill_of_materials` lists each folder of a model's tree once.** Every
   distinct sibling `.ldr`/`.mpd` name a model referenced listed the model's
   folder again, so a model with many such names beside many files took time

@@ -44,6 +44,11 @@
   tool bill_of_materials`, because `Path.resolve()` raises `RuntimeError` on
   a loop before 3.13. Every supported Python now gives the reason:
   `Too many levels of symbolic links: '<file>'`.
+- **`ldraw-mcp-setup` into a folder holding a symlink loop fails with a
+  message on Python 3.11 and 3.12 too.** A library or addons folder holding a
+  looping symlink crashed both installers there with `RuntimeError: Symlink
+  loop from ...`. They now log the filesystem's refusal and the manual step,
+  as on 3.13.
 - **A wrong-typed render argument is refused by name, not with a raw
   `TypeError`.** `render.check_render_request` (and so `render_ldraw`,
   `render_ldraw_report`) raised `TypeError` for a string `resolution`,

@@ -332,3 +332,70 @@ def test_a_sibling_that_is_a_symlink_loop_is_refused_on_every_python(tmp_path):
         f"[Errno {errno.ELOOP}] {os.strerror(errno.ELOOP)}: "
         f"'{tmp_path.resolve() / 'loop.ldr'}'"
     )
+
+
+# ------------------------------------------- an install folder holding a symlink loop
+
+
+def test_an_install_folder_holding_a_symlink_loop_is_a_logged_failure(
+    monkeypatch, capsys, tmp_path
+):
+    """`_contained` checks each zip member with `Path.resolve()`, which before
+    Python 3.13 raises RuntimeError when the destination holds a symlink loop;
+    both installers catch OSError and ValueError there, so it escaped as a
+    traceback. Now every Python reaches the write, which the filesystem
+    refuses (EEXIST: the loop's name is taken) and the installer logs."""
+    _serve_library(monkeypatch)
+    assert setup_cli.install_ldraw_library(tmp_path / "fresh") is True
+    capsys.readouterr()
+
+    lib = tmp_path / "lib"
+    lib.mkdir()
+    os.symlink("parts", lib / "parts")
+    assert setup_cli.install_ldraw_library(lib) is False
+    assert capsys.readouterr().out == (
+        f"[ldraw] downloading {LIBRARY_URL} ...\n"
+        "[ldraw] unzipping (0 MB) ...\n"
+        f"[ldraw] refusing the downloaded archive: [Errno {errno.EEXIST}] "
+        f"{os.strerror(errno.EEXIST)}: '{lib / 'parts'}'\n"
+        "[ldraw] manual step: download complete.zip from\n"
+        f"          {LIBRARY_URL}\n"
+        f"        and unzip it so that {lib}/parts/ exists.\n"
+    )
+
+    addon = io.BytesIO()
+    with zipfile.ZipFile(addon, "w") as zf:
+        zf.writestr("addon-1.0/__init__.py", "x = 1\n")
+        zf.writestr("addon-1.0/loadldraw/loadldraw.py", "")
+    release = (
+        b'{"assets": [{"name": "a.zip", "browser_download_url": "https://x/a.zip"}]}'
+    )
+
+    def urlopen(req, *args, **kwargs):
+        url = getattr(req, "full_url", req)
+        return io.BytesIO(
+            release if url == setup_cli.IMPORTLDRAW_LATEST_API else addon.getvalue()
+        )
+
+    monkeypatch.setattr(setup_cli.urllib.request, "urlopen", urlopen)
+    fresh = tmp_path / "addons-fresh"
+    assert setup_cli.install_importldraw_addon([fresh]) is True
+    assert (fresh / "io_scene_importldraw" / "loadldraw" / "loadldraw.py").is_file()
+    capsys.readouterr()
+
+    addons = tmp_path / "addons"
+    addons.mkdir()
+    os.symlink("io_scene_importldraw", addons / "io_scene_importldraw")
+    assert setup_cli.install_importldraw_addon([addons]) is False
+    out = capsys.readouterr().out
+    assert out.startswith(
+        f"[addon] querying {setup_cli.IMPORTLDRAW_LATEST_API} ...\n"
+        "[addon] downloading https://x/a.zip ...\n"
+        f"[addon] installing into {addons / 'io_scene_importldraw'}\n"
+        "[addon] refusing the downloaded archive: "
+    ), out
+    assert out.endswith(
+        "[addon] manual step: download the addon zip from "
+        f"{setup_cli.IMPORTLDRAW_RELEASES_PAGE}\n"
+        "          and install via Blender > Preferences > Add-ons > Install.\n"
+    )

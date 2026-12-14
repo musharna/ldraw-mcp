@@ -40,8 +40,11 @@ def _contained(root: Path, rel: str) -> Path:
     `..` component or an absolute name would otherwise write anywhere the
     process can (zip-slip). Every member is checked before anything is written.
     """
-    base = root.resolve()
-    target = (base / rel).resolve()
+    # realpath, not Path.resolve(): before Python 3.13 resolve() raises
+    # RuntimeError when `root` holds a symlink loop, past the installers'
+    # except. A loop is then refused by the write that meets it (an OSError).
+    base = Path(os.path.realpath(root))
+    target = Path(os.path.realpath(base / rel))
     if not target.is_relative_to(base):
         raise ValueError(f"zip member {rel!r} would extract outside {root}")
     return target

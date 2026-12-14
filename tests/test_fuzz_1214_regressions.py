@@ -7,6 +7,7 @@ for the reason it names, and holds the valid path beside the refusal.
 import asyncio
 import errno
 import io
+import os
 import sys
 import zipfile
 from fractions import Fraction
@@ -282,3 +283,52 @@ def test_a_library_folder_under_an_unknown_user_is_an_argument_error(
         "that names no home folder\n"
     )
     assert len(calls) == 1  # refused before downloading
+
+
+# ------------------------------------------- a sibling model that is a symlink loop
+
+
+PREFIX = "Error executing tool bill_of_materials: "
+
+
+def _text(result):
+    return "".join(b.text for b in result.content if hasattr(b, "text"))
+
+
+def test_a_sibling_that_is_a_symlink_loop_is_refused_on_every_python(tmp_path):
+    """Before 3.13, `Path.resolve()` raises RuntimeError on a symlink loop, so a
+    model referencing a looping `loop.ldr` beside it crashed `check_inside`
+    and the server masked it as a bug (3.13 returns the path, and the read
+    that follows refuses it with ELOOP). `os.path.realpath` does not raise on
+    any version, so every supported Python now gives that refusal."""
+    (tmp_path / "sub.ldr").write_text(f"1 16 {MATRIX} 3001.dat\n")
+    os.symlink("loop.ldr", tmp_path / "loop.ldr")
+    outside = tmp_path.parent / f"{tmp_path.name}-outside.ldr"
+    outside.write_text(f"1 16 {MATRIX} 3001.dat\n")
+    os.symlink(outside, tmp_path / "away.ldr")
+
+    good = tmp_path / "good.ldr"
+    good.write_text(f"1 4 {MATRIX} sub.ldr\n")
+    result = _call("bill_of_materials", {"path": str(good)})
+    assert not result.is_error
+    assert [
+        (r["part"], r["color_code"]) for r in result.structured_content["rows"]
+    ] == [("3001.dat", 4)]
+
+    away = tmp_path / "away-model.ldr"
+    away.write_text(f"1 4 {MATRIX} away.ldr\n")
+    result = _call("bill_of_materials", {"path": str(away)})
+    assert result.is_error
+    assert _text(result) == PREFIX + (
+        "reference 'away.ldr' resolves outside the model's directory; "
+        "refusing to follow it"
+    )
+
+    looped = tmp_path / "looped.ldr"
+    looped.write_text(f"1 4 {MATRIX} loop.ldr\n")
+    result = _call("bill_of_materials", {"path": str(looped)})
+    assert result.is_error
+    assert _text(result) == PREFIX + (
+        f"[Errno {errno.ELOOP}] {os.strerror(errno.ELOOP)}: "
+        f"'{tmp_path.resolve() / 'loop.ldr'}'"
+    )

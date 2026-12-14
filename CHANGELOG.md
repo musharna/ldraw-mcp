@@ -39,6 +39,11 @@
   Could not determine home directory`. It now prints the usage and
   `error: library folder '~nosuchuser/lib' starts with a ~ that names no home
   folder` and exits 2, before downloading anything.
+- **A referenced model file that is a symlink loop is refused on Python 3.11
+  and 3.12 too.** There `bill_of_materials` answered only `Error executing
+  tool bill_of_materials`, because `Path.resolve()` raises `RuntimeError` on
+  a loop before 3.13. Every supported Python now gives the reason:
+  `Too many levels of symbolic links: '<file>'`.
 - **A wrong-typed render argument is refused by name, not with a raw
   `TypeError`.** `render.check_render_request` (and so `render_ldraw`,
   `render_ldraw_report`) raised `TypeError` for a string `resolution`,

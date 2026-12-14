@@ -96,7 +96,10 @@ def check_reference(name: str) -> str:
 def check_inside(found: Path, directory: Path, name: str) -> None:
     """LDrawModelError when `found`, a file in the model's `directory` (already
     resolved), is a link to somewhere outside it."""
-    if not found.resolve().is_relative_to(directory):
+    # realpath, not Path.resolve(): before Python 3.13 resolve() raises
+    # RuntimeError on a symlink loop, which the server masks as a bug. A loop
+    # left inside the folder is refused by the read that follows (ELOOP).
+    if not Path(os.path.realpath(found)).is_relative_to(directory):
         raise LDrawModelError(
             f"reference {name!r} resolves outside the model's directory; refusing to follow it"
         )

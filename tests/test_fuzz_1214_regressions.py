@@ -6,13 +6,16 @@ for the reason it names, and holds the valid path beside the refusal.
 
 import asyncio
 import errno
+import io
+import sys
+import zipfile
 from fractions import Fraction
 from pathlib import Path
 
 import pytest
 from mcp.client import Client
 
-from ldraw_mcp import bom, server
+from ldraw_mcp import bom, server, setup_cli
 from ldraw_mcp import render as ldraw_render
 
 FIXTURE_LIBRARY = Path(__file__).resolve().parent / "data" / "ldraw"
@@ -170,3 +173,70 @@ def test_an_azimuth_too_large_for_a_float_is_refused_by_name(huge):
     with pytest.raises(ValueError) as caught:
         ldraw_render.check_render_request([float("inf")], 24, 640)
     assert str(caught.value) == "azimuth inf is not a finite number of degrees"
+
+
+# ------------------------------------------- a library folder that cannot be made
+
+
+LIBRARY_URL = "https://library.ldraw.org/library/updates/complete.zip"
+
+
+def _serve_library(monkeypatch):
+    """Serve a one-part library for every `urlopen` and return the calls made."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("ldraw/parts/3001.dat", "0 Brick  2 x  4\n")
+    calls = []
+
+    def urlopen(*args, **kwargs):
+        calls.append((args, kwargs))
+        return io.BytesIO(buf.getvalue())
+
+    monkeypatch.setattr(setup_cli.urllib.request, "urlopen", urlopen)
+    return calls
+
+
+@pytest.mark.parametrize(
+    ("where", "reason"),
+    [("taken", "File exists"), ("taken/lib", "Not a directory")],
+)
+def test_a_library_folder_that_cannot_be_made_is_a_logged_failure(
+    monkeypatch, capsys, tmp_path, where, reason
+):
+    """`install_ldraw_library` logs every failure with a manual step and returns
+    False, but made the folder outside that handling: a path that is a file,
+    or under one, escaped as a FileExistsError / NotADirectoryError traceback."""
+    calls = _serve_library(monkeypatch)
+    good = tmp_path / "ldraw"
+    assert setup_cli.install_ldraw_library(good) is True
+    assert (good / "parts" / "3001.dat").read_text() == "0 Brick  2 x  4\n"
+    assert len(calls) == 1
+    capsys.readouterr()
+
+    (tmp_path / "taken").write_text("not a folder")
+    dest = tmp_path / where
+    assert setup_cli.install_ldraw_library(dest) is False
+    assert capsys.readouterr().out == (
+        f"[ldraw] cannot create the library folder {dest}: {reason}\n"
+        "[ldraw] manual step: re-run with --ldraw-dir (or LDRAW_LIBRARY_PATH) "
+        "naming a folder that can be created\n"
+    )
+    assert len(calls) == 1  # refused before downloading
+    assert (tmp_path / "taken").read_text() == "not a folder"
+
+
+def test_setup_with_a_library_folder_that_is_a_file_exits_1(
+    monkeypatch, capsys, tmp_path
+):
+    _serve_library(monkeypatch)
+    taken = tmp_path / "taken"
+    taken.write_text("not a folder")
+    monkeypatch.setattr(
+        sys, "argv", ["ldraw-mcp-setup", "--skip-addon", "--ldraw-dir", str(taken)]
+    )
+    with pytest.raises(SystemExit) as caught:
+        setup_cli.main()
+    assert caught.value.code == 1
+    assert capsys.readouterr().out.endswith(
+        "\nSetup finished with warnings — see messages above for manual steps.\n"
+    )

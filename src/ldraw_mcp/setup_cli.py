@@ -57,7 +57,20 @@ def install_ldraw_library(ldraw_dir: Path, force: bool = False) -> bool:
         _log(f"[ldraw] library already present at {ldraw_dir} — skipping")
         return True
 
-    ldraw_dir.mkdir(parents=True, exist_ok=True)
+    # Inside the failure handling, like every later step: a --ldraw-dir that
+    # is a file, is under one, or is not writable escaped as a traceback.
+    try:
+        ldraw_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        _log(
+            f"[ldraw] cannot create the library folder {ldraw_dir}: "
+            f"{exc.strerror or exc}"
+        )
+        _log(
+            "[ldraw] manual step: re-run with --ldraw-dir (or LDRAW_LIBRARY_PATH) "
+            "naming a folder that can be created"
+        )
+        return False
     _log(f"[ldraw] downloading {LDRAW_LIBRARY_URL} ...")
     try:
         with urllib.request.urlopen(LDRAW_LIBRARY_URL, timeout=120) as resp:  # nosec B310 - fixed https URL

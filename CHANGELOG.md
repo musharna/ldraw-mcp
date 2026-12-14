@@ -27,6 +27,12 @@
   `ValueError`: `azimuth too large to be a finite number of degrees`. The MCP
   tools are unchanged: they parse azimuths with `float()`, which gives `inf`,
   already refused.
+- **`ldraw-mcp-setup` with a library folder it cannot create fails with a
+  message, not a traceback.** A `--ldraw-dir` (or `LDRAW_LIBRARY_PATH`) that
+  is a file, is under a file, or is not writable crashed with
+  `FileExistsError`, `NotADirectoryError` or `PermissionError`. It now prints
+  `[ldraw] cannot create the library folder <dir>: <reason>` and a manual
+  step, and the setup exits 1 like any other failed step.
 - **A wrong-typed render argument is refused by name, not with a raw
   `TypeError`.** `render.check_render_request` (and so `render_ldraw`,
   `render_ldraw_report`) raised `TypeError` for a string `resolution`,

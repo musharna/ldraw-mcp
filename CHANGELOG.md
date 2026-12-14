@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **A part name too long for the filesystem is listed as not in the
+  library.** With a library installed, `bill_of_materials` refused a whole
+  model with `[Errno 36] File name too long` when one reference was longer
+  than the filesystem allows (255 bytes on most): looking the part up raised
+  instead of answering "not there". That part is now a row with
+  `in_library: false` and is named in `parts_not_in_library`, like any other
+  part the library lacks.
 - **A wrong-typed render argument is refused by name, not with a raw
   `TypeError`.** `render.check_render_request` (and so `render_ldraw`,
   `render_ldraw_report`) raised `TypeError` for a string `resolution`,

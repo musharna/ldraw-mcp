@@ -24,6 +24,7 @@ leaf - part files are never descended into.
 
 from __future__ import annotations
 
+import errno
 import os
 from collections import Counter
 from dataclasses import dataclass
@@ -376,7 +377,16 @@ def part_description(library: Path, name: str) -> str | None:
     if any(seg in ("", ".", "..") for seg in rel.split("/")):
         return None
     candidate = library / "parts" / rel
-    return _header_description(candidate) if candidate.is_file() else None
+    try:
+        found = candidate.is_file()
+    except OSError as exc:
+        # is_file() answers False for a missing file but raises for a name the
+        # filesystem cannot hold (past NAME_MAX), which names no part either.
+        # Any other error is the library being unreadable, not the part absent.
+        if exc.errno != errno.ENAMETOOLONG:
+            raise
+        return None
+    return _header_description(candidate) if found else None
 
 
 # --------------------------------------------------------------------------

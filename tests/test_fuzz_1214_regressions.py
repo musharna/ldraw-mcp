@@ -1,0 +1,89 @@
+"""Crashes found by the property fuzz in `test_fuzz_properties.py` (2026-12-14).
+
+One section per crash. Each test was seen to fail on the code before its fix,
+for the reason it names, and holds the valid path beside the refusal.
+"""
+
+import asyncio
+import errno
+from pathlib import Path
+
+import pytest
+from mcp.client import Client
+
+from ldraw_mcp import bom, server
+from ldraw_mcp import render as ldraw_render
+
+FIXTURE_LIBRARY = Path(__file__).resolve().parent / "data" / "ldraw"
+MATRIX = "0 0 0 1 0 0 0 1 0 0 0 1"
+
+
+def _call(name, args):
+    async def go():
+        async with Client(server.mcp) as client:
+            return await client.call_tool(name, args)
+
+    return asyncio.run(go())
+
+
+# ------------------------------------------- a part name past NAME_MAX
+
+
+TOO_LONG = "p" * 300 + ".dat"  # NAME_MAX is 255 on ext4, tmpfs, APFS, NTFS
+
+
+def test_a_part_name_too_long_for_the_filesystem_is_not_in_the_library(
+    monkeypatch,
+):
+    """`part_description` promises None for a part the library lacks; a name
+    past NAME_MAX made `is_file()` raise ENAMETOOLONG, so the whole parts list
+    was refused instead of listing that one part as not in the library."""
+    assert bom.part_description(FIXTURE_LIBRARY, "3001.dat") == "Brick  2 x  4"
+    assert bom.part_description(FIXTURE_LIBRARY, TOO_LONG) is None
+
+    ldr = f"1 4 {MATRIX} 3001.dat\n1 4 {MATRIX} {TOO_LONG}\n"
+    monkeypatch.setattr(ldraw_render, "ldraw_library_dir", lambda: FIXTURE_LIBRARY)
+    result = _call("bill_of_materials", {"ldr": ldr})
+    assert not result.is_error
+    assert result.structured_content == {
+        "model": "inline.ldr",
+        "library": str(FIXTURE_LIBRARY),
+        "rows": [
+            {
+                "part": "3001.dat",
+                "description": "Brick  2 x  4",
+                "in_library": True,
+                "color_code": 4,
+                "color_name": "Red",
+                "color_rgb": "#B40000",
+                "color_known": True,
+                "quantity": 1,
+            },
+            {
+                "part": TOO_LONG,
+                "description": None,
+                "in_library": False,
+                "color_code": 4,
+                "color_name": "Red",
+                "color_rgb": "#B40000",
+                "color_known": True,
+                "quantity": 1,
+            },
+        ],
+        "total_parts": 2,
+        "unknown_color_codes": [],
+        "parts_not_in_library": [TOO_LONG],
+    }
+
+
+def test_only_a_name_too_long_reads_as_absent_other_errors_still_raise(monkeypatch):
+    """The library being unreadable is not the part being absent."""
+    denied = OSError(errno.EACCES, "Permission denied")
+
+    def is_file(self):
+        raise denied
+
+    monkeypatch.setattr(Path, "is_file", is_file)
+    with pytest.raises(OSError) as caught:
+        bom.part_description(FIXTURE_LIBRARY, "3001.dat")
+    assert caught.value is denied

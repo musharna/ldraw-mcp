@@ -72,3 +72,61 @@ def test_each_piece_is_reported_on_its_own(monkeypatch, tmp_path):
         "ldraw library: NOT FOUND (run ldraw-mcp-setup or set LDRAW_LIBRARY_PATH)\n"
         "available: False"
     )
+
+
+def test_an_override_that_names_nothing_is_reported_on_its_line(monkeypatch, tmp_path):
+    """Fail-loud audit 2026-12-14. The lookups now refuse such an override,
+    and the report raised the first refusal, so it named one broken piece and
+    hid the other; before that fix it showed the fallback as found. The real
+    lookups run here, from the environment: HOME holds a library and PATH a
+    Blender, which a skipped override would have reported."""
+    home = tmp_path / "home"
+    (home / ".ldraw" / "parts").mkdir(parents=True)
+    path_bin = tmp_path / "path-bin"
+    path_bin.mkdir()
+    (path_bin / "blender").write_text("")
+    (path_bin / "blender").chmod(0o755)
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("PATH", str(path_bin))
+    monkeypatch.delenv("LDRAW_MCP_DISABLE", raising=False)
+    no_blender = str(tmp_path / "typo" / "blender")
+    no_library = tmp_path / "my-library"
+    no_library.mkdir()
+    monkeypatch.setenv("LDRAW_MCP_BLENDER", no_blender)
+    monkeypatch.setenv("LDRAW_LIBRARY_PATH", str(no_library))
+    blender_refused = (
+        f"blender: REFUSED: LDRAW_MCP_BLENDER is set to {no_blender!r}, which "
+        "does not exist; point it at the blender binary, or unset it to search PATH"
+    )
+    library_refused = (
+        f"ldraw library: REFUSED: LDRAW_LIBRARY_PATH is set to {str(no_library)!r}, "
+        "which has no parts/ folder; run `ldraw-mcp-setup` to install the library "
+        "there, or point it at an LDraw library"
+    )
+
+    # Both wrong: both named, neither replaced by what PATH and HOME hold.
+    assert _report() == f"{blender_refused}\n{library_refused}\navailable: False"
+
+    # Each wrong alone: the other piece is still found and shown.
+    (no_library / "parts").mkdir()
+    assert _report() == (
+        f"{blender_refused}\nldraw library: {no_library}\navailable: False"
+    )
+    blender = tmp_path / "opt" / "blender"
+    blender.parent.mkdir()
+    blender.write_text("")
+    monkeypatch.setenv("LDRAW_MCP_BLENDER", str(blender))
+    monkeypatch.setenv("LDRAW_LIBRARY_PATH", str(tmp_path / "gone"))
+    library_gone = (
+        f"ldraw library: REFUSED: LDRAW_LIBRARY_PATH is set to "
+        f"{str(tmp_path / 'gone')!r}, which has no parts/ folder; run "
+        "`ldraw-mcp-setup` to install the library there, or point it at an "
+        "LDraw library"
+    )
+    assert _report() == f"blender: {blender}\n{library_gone}\navailable: False"
+
+    # Positive control, same test: both overrides valid, the stack is available.
+    monkeypatch.setenv("LDRAW_LIBRARY_PATH", str(no_library))
+    assert _report() == (
+        f"blender: {blender}\nldraw library: {no_library}\navailable: True"
+    )

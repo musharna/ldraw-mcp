@@ -16,6 +16,10 @@
   empty value still means unset. **If one of these variables is set wrong
   where things work today, the tools will now refuse until you fix or unset
   it.**
+- **`check_renderer` reports a wrong override on its own line.** Each piece
+  whose variable names nothing now reads `REFUSED: <the reason above>`, the
+  other piece is still looked up and shown, and `available` is `False`.
+  Earlier it showed the fallback as found.
 - **A malformed report from the render script is refused by name.** The
   renderer read the script's report line loosely. A report without its
   `refused` list counted as "nothing refused", and a `missing` value that

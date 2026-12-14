@@ -9,6 +9,25 @@
   exactly one of `path` and `text`". The MCP tool is unchanged: it checks its
   own `path`/`ldr` pair, with its own message, before it calls this. Found
   while killing the surviving mutants of `bom.bill_of_materials` (#40).
+- **`bill_of_materials` lists each folder of a model's tree once.** Every
+  distinct sibling `.ldr`/`.mpd` name a model referenced listed the model's
+  folder again, so a model with many such names beside many files took time
+  that grew with both (8,000 names beside 300 files: 7 s), with no timeout to
+  stop it. Each folder is now listed once per call; the parts list is
+  unchanged.
+- **The render tools refuse a model that is not a regular file or is past the
+  32 MiB model limit, and the parts list no longer blocks on one.**
+  `render_ldraw_file` handed any existing path to Blender, so a device such
+  as `/dev/zero` grew Blender's memory until the render timed out;
+  `render_ldraw_text` had no size limit; and `bill_of_materials` blocked
+  forever on a sibling `.ldr` that is a named pipe. The model, inline text
+  and every file found in the model's folder now get the same check before
+  anything reads them: `<path> is not a regular file; refusing to read it`,
+  or `<path> is <n> bytes; the limit for a model is 33554432`. Library files
+  are not checked. Called from Python, `render.render_ldraw` and
+  `render_ldraw_report` given a path that does not exist now raise
+  `FileNotFoundError` before Blender starts, where they raised
+  `LDrawRenderError` after Blender failed.
 - **A part name too long for the filesystem is listed as not in the
   library.** With a library installed, `bill_of_materials` refused a whole
   model with `[Errno 36] File name too long` when one reference was longer

@@ -164,3 +164,45 @@ def test_a_link_out_of_the_folder_is_refused_by_its_reference_name(tmp_path):
     )
     _write(main, _line(4, "sub/inside.ldr"))
     assert _rows(bom.bill_of_materials(path=main)) == {("3002.dat", 4): 1}
+
+
+def test_each_folder_is_listed_once_however_many_sibling_names_a_model_has(
+    monkeypatch, tmp_path
+):
+    """Security review: each distinct sibling name listed the model's folder
+    again, so a model of many missing `.ldr` names in a folder of many files
+    cost names x files (8,000 names beside 300 files took 7 s; a 32 MiB model
+    holds ~700,000 names, and the parts list has no timeout). The work saved
+    is counted, not timed: the folders listed, in order."""
+    for i in range(50):
+        _write(tmp_path / f"f{i}.dat", "0 filler")
+    _write(tmp_path / "Wheel Set" / "Hub.LDR", _line(16, "3002.dat"))
+    names = [f"s{i}.ldr" for i in range(200)]
+    main = _write(
+        tmp_path / "main.ldr",
+        *(_line(4, n) for n in names),
+        _line(1, "wheel set/hub.ldr"),
+        _line(2, "wheel set/hub.ldr"),
+        *(_line(4, f"wheel set/none{i}.ldr") for i in range(20)),
+    )
+
+    listed = []
+    real_iterdir = Path.iterdir
+
+    def counting_iterdir(self):
+        listed.append(self)
+        return real_iterdir(self)
+
+    monkeypatch.setattr(Path, "iterdir", counting_iterdir)
+    result = bom.bill_of_materials(path=main)
+
+    assert listed == [tmp_path, tmp_path / "Wheel Set"]
+    # Positive control, same model: the sub-folder sibling is still found
+    # case-insensitively and counted once per reference, in each colour, and
+    # every name that is not there is a part.
+    assert _rows(result) == {
+        ("3002.dat", 1): 1,
+        ("3002.dat", 2): 1,
+        **{(n, 4): 1 for n in names},
+        **{(f"wheel set/none{i}.ldr", 4): 1 for i in range(20)},
+    }

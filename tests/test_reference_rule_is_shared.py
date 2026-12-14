@@ -104,6 +104,7 @@ def test_a_refusal_reported_by_blender_is_a_refusal(monkeypatch, tmp_path):
 
     monkeypatch.setattr(ldraw_render, "find_blender", lambda: "/fake/blender")
     monkeypatch.setattr(ldraw_render, "ldraw_library_dir", lambda: tmp_path)
+    (tmp_path / "m.ldr").write_text("1 4 0 0 0 1 0 0 0 1 0 0 0 1 ../x.ldr\n")
     message = "reference '../x.ldr' leaves the model's directory; refusing to follow it"
 
     def fake_run(cmd, **kwargs):

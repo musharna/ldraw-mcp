@@ -427,7 +427,7 @@ def bill_of_materials(
 ) -> dict:
     """Part x colour x quantity rows for a model file or inline model text."""
     if (path is None) == (text is None):
-        raise ValueError("give exactly one of `path` and `ldr`")
+        raise ValueError("give exactly one of `path` and `text`")
     if path is not None:
         model = _Model(_read_model(path), path.name, path.parent)
     else:

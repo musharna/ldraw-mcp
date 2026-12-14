@@ -331,13 +331,22 @@ def parse_ldconfig(text: str) -> dict[int, dict]:
             ),
             None,
         )
-        code = int(fields["CODE"])
+        numbers_in = {}
+        for key in ("CODE", "ALPHA"):
+            if key in fields:
+                try:
+                    numbers_in[key] = int(fields[key])
+                except ValueError:
+                    raise LDrawLibraryError(
+                        f"LDConfig.ldr:{lineno}: {key} {fields[key]!r} is not an integer"
+                    ) from None
+        code = numbers_in["CODE"]
         colours[code] = {
             "code": code,
             "name": tokens[2],
             "rgb": fields["VALUE"].upper(),
             "edge": fields.get("EDGE", "").upper() or None,
-            "alpha": int(fields["ALPHA"]) if "ALPHA" in fields else None,
+            "alpha": numbers_in.get("ALPHA"),
             "finish": finish,
         }
     return colours

@@ -106,3 +106,43 @@ def test_a_limit_that_is_not_an_integer_is_refused_by_name(limit):
     with pytest.raises(ValueError) as caught:
         bom.search_parts("brick", FIXTURE_LIBRARY, limit)
     assert str(caught.value) == f"limit must be an integer, got {limit!r}"
+
+
+# ------------------------------------------- LDConfig.ldr with a non-integer field
+
+
+@pytest.mark.parametrize(
+    ("line", "message"),
+    [
+        (
+            "0 !COLOUR Red CODE x VALUE #B40000",
+            "LDConfig.ldr:2: CODE 'x' is not an integer",
+        ),
+        (
+            "0 !COLOUR Red CODE CODE VALUE #B40000",
+            "LDConfig.ldr:2: CODE 'CODE' is not an integer",
+        ),
+        (
+            "0 !COLOUR Red CODE 4 VALUE #B40000 ALPHA 0.5",
+            "LDConfig.ldr:2: ALPHA '0.5' is not an integer",
+        ),
+    ],
+)
+def test_a_non_integer_code_or_alpha_is_refused_with_its_line(line, message):
+    """Every other malformed `!COLOUR` line is refused as LDrawLibraryError
+    naming LDConfig.ldr and the line; CODE and ALPHA went to int() unguarded
+    and escaped as a bare `invalid literal for int()` naming neither."""
+    good = "0 !COLOUR Black CODE 0 VALUE #1B2A34 EDGE #808080 ALPHA 128"
+    assert bom.parse_ldconfig(good) == {
+        0: {
+            "code": 0,
+            "name": "Black",
+            "rgb": "#1B2A34",
+            "edge": "#808080",
+            "alpha": 128,
+            "finish": None,
+        }
+    }
+    with pytest.raises(bom.LDrawLibraryError) as caught:
+        bom.parse_ldconfig(good + "\n" + line)
+    assert str(caught.value) == message

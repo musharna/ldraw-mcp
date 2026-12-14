@@ -15,6 +15,11 @@
   it. It now raises `ValueError: limit must be an integer, got ...`; `True`
   is refused the same way. The MCP tool is unchanged: its `limit` is typed
   before it reaches this check.
+- **An LDConfig.ldr with a non-integer `CODE` or `ALPHA` is named with its
+  line.** `lookup_color` and `bill_of_materials` reported such a library as
+  `invalid literal for int() with base 10: 'x'`, naming neither the file nor
+  the line. They now refuse with `LDConfig.ldr:<line>: CODE 'x' is not an
+  integer`, like every other malformed `!COLOUR` line.
 - **A wrong-typed render argument is refused by name, not with a raw
   `TypeError`.** `render.check_render_request` (and so `render_ldraw`,
   `render_ldraw_report`) raised `TypeError` for a string `resolution`,

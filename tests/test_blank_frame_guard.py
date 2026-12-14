@@ -55,6 +55,9 @@ def _fake_blender(monkeypatch, tmp_path, sources):
     """Stand in for blender, writing `sources` as the per-view PNGs."""
     monkeypatch.setattr(ldraw_render, "find_blender", lambda: "/fake/blender")
     monkeypatch.setattr(ldraw_render, "ldraw_library_dir", lambda: tmp_path)
+    # The model is checked (a regular file, under the size limit) before
+    # blender starts, so it has to exist.
+    (tmp_path / "m.ldr").write_text("0 model\n")
 
     def fake_run(cmd, **kwargs):
         prefix = cmd[cmd.index("--out") + 1]

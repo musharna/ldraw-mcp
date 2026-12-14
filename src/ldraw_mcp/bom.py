@@ -27,6 +27,7 @@ from __future__ import annotations
 import errno
 import numbers
 import os
+import stat
 from collections import Counter
 from dataclasses import dataclass
 from functools import lru_cache
@@ -35,8 +36,9 @@ from pathlib import Path
 MAIN_COLOUR = 16
 EDGE_COLOUR = 24
 
-# The render path has no input caps to be consistent with (Blender reads the
-# file itself), so these are set here. Quantities are summed per sub-model and
+# The size limit is shared with the renderer: check_model_file applies it to
+# the model, and to each file the importer finds beside it, before Blender
+# reads any of them. Quantities are summed per sub-model and
 # multiplied up, never expanded instance by instance, so nesting depth is the
 # only thing that can grow without bound: 64 is far above any real model (the
 # deepest OMR sets nest under 10) and far below Python's recursion limit.
@@ -102,6 +104,25 @@ def check_inside(found: Path, directory: Path, name: str) -> None:
     if not Path(os.path.realpath(found)).is_relative_to(directory):
         raise LDrawModelError(
             f"reference {name!r} resolves outside the model's directory; refusing to follow it"
+        )
+
+
+def check_model_file(path: Path) -> None:
+    """LDrawModelError unless `path` is a regular file of at most
+    MAX_MODEL_BYTES; OSError when it cannot be looked at.
+
+    Every reader of a model, and of a file the importer finds in a model's
+    folder, calls this before it opens the file: a device (`/dev/zero`) or a
+    file past the limit was read whole, without bound, and a FIFO blocked the
+    read forever. The renderer calls it before Blender starts, and
+    blender_script.py on each file the importer finds beside the model.
+    """
+    info = os.stat(path)
+    if not stat.S_ISREG(info.st_mode):
+        raise LDrawModelError(f"{path} is not a regular file; refusing to read it")
+    if info.st_size > MAX_MODEL_BYTES:
+        raise LDrawModelError(
+            f"{path} is {info.st_size} bytes; the limit for a model is {MAX_MODEL_BYTES}"
         )
 
 
@@ -196,11 +217,7 @@ def _split_sections(text: str, origin: str) -> tuple[str, dict[str, list[_Ref]]]
 
 
 def _read_model(path: Path) -> str:
-    size = path.stat().st_size
-    if size > MAX_MODEL_BYTES:
-        raise LDrawModelError(
-            f"{path} is {size} bytes; the limit for a model is {MAX_MODEL_BYTES}"
-        )
+    check_model_file(path)
     try:
         return path.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError as exc:

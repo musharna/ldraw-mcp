@@ -272,6 +272,10 @@ def render_ldraw_report(
             "render unavailable (need blender + ImportLDraw addon "
             "+ LDraw library in ~/.ldraw; run `ldraw-mcp-setup`)"
         )
+    # The importer reads the model whole with readlines(): a device such as
+    # /dev/zero grew Blender's memory until the timeout, and a FIFO held it
+    # there. Same rule, same message as bill_of_materials.
+    ldraw_bom.check_model_file(Path(ldr_path))
     with tempfile.TemporaryDirectory() as td:
         prefix = str(Path(td) / "view")
         cmd = [

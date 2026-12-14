@@ -111,6 +111,9 @@ def watch_file_lookups(addon, model_dir):
                 ldraw_bom.check_inside(
                     Path(found), resolved_dir, ldraw_bom.normalise_name(filename)
                 )
+                # The importer reads what it found whole: a FIFO or a file
+                # past the model limit beside the model is refused unread.
+                ldraw_bom.check_model_file(Path(found))
         except ldraw_bom.LDrawModelError as exc:
             if str(exc) not in refused:
                 refused.append(str(exc))

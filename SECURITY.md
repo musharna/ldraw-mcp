@@ -58,6 +58,10 @@ halves of that are worth understanding before you deploy it.
   rather than against this server's Python.
 - `render_ldraw_text` writes caller-supplied text to a temporary directory and
   renders that, so the same parser exposure applies without the arbitrary-read one.
+- Both render tools refuse, before Blender starts, a model that is not a regular
+  file (a device, a named pipe, a directory) or is over 32 MiB, and the render
+  stops on a file in the model's folder that fails the same check. The importer
+  reads each file whole, so neither has another bound than the render timeout.
 
 - `bill_of_materials` reads the **path from the caller** the same way, in Python
   rather than in Blender, and returns counts and file names - not file content;
@@ -65,7 +69,8 @@ halves of that are worth understanding before you deploy it.
   model's references to **sibling `.ldr`/`.mpd` files**, which are paths the
   model named rather than the caller: those are confined to the model's own
   directory tree (`..`, absolute paths and symlinks leading out are refused),
-  and a model over 32 MiB or nested deeper than 64 sub-models is refused.
+  and a model, or a sibling, that is not a regular file or is over 32 MiB, or
+  nested deeper than 64 sub-models, is refused.
   `lookup_color` and `search_parts` read only the operator's LDraw library.
 
 Practical guidance: run it as a user whose read access you are comfortable

@@ -195,3 +195,40 @@ def test_an_importer_without_locate_is_refused_and_one_with_it_is_watched(
     missing, refused = script.watch_file_lookups(imp.addon, str(model_dir))
     assert imp.locate("9999.dat") is None
     assert (missing, refused) == (["9999.dat"], [])
+
+
+def test_a_fifo_or_an_oversized_file_beside_the_model_is_refused_unread(
+    monkeypatch, script, model_dir
+):
+    """The importer reads what `locate` finds whole: a FIFO in the model's
+    folder blocked Blender until the timeout, and a file past the model limit
+    was read without bound. Both are refused by the rule the parts list uses."""
+    import os
+
+    os.mkfifo(model_dir / "pipe.dat")
+    limit = script.ldraw_bom.MAX_MODEL_BYTES
+    with open(model_dir / "huge.dat", "wb") as fh:
+        fh.truncate(limit + 1)
+    with open(model_dir / "edge.dat", "wb") as fh:
+        fh.truncate(limit)
+    imp = _Importer(
+        monkeypatch,
+        {
+            name: str(model_dir / name)
+            for name in ("pipe.dat", "huge.dat", "edge.dat", "sub.ldr")
+        },
+    )
+    missing, refused = script.watch_file_lookups(imp.addon, str(model_dir))
+
+    assert imp.locate("pipe.dat") is None
+    assert imp.locate("huge.dat") is None
+    assert refused == [
+        f"{model_dir / 'pipe.dat'} is not a regular file; refusing to read it",
+        f"{model_dir / 'huge.dat'} is {limit + 1} bytes; the limit for a model is {limit}",
+    ]
+    # Positive control: a file of exactly the limit and an ordinary sub-model
+    # in the same folder are followed.
+    assert imp.locate("edge.dat") == str(model_dir / "edge.dat")
+    assert imp.locate("sub.ldr") == str(model_dir / "sub.ldr")
+    assert missing == []
+    assert len(refused) == 2

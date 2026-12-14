@@ -288,7 +288,14 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    ldraw_dir = Path(args.ldraw_dir).expanduser()
+    try:
+        ldraw_dir = Path(args.ldraw_dir).expanduser()
+    except RuntimeError:
+        # `~name` for a user that does not exist (a shell leaves it as typed),
+        # or `~` with no HOME: expanduser has no folder to give.
+        parser.error(
+            f"library folder {args.ldraw_dir!r} starts with a ~ that names no home folder"
+        )
     ok = True
 
     if not args.skip_library:

@@ -33,6 +33,12 @@
   `FileExistsError`, `NotADirectoryError` or `PermissionError`. It now prints
   `[ldraw] cannot create the library folder <dir>: <reason>` and a manual
   step, and the setup exits 1 like any other failed step.
+- **`ldraw-mcp-setup` refuses a `~user` library folder for an unknown user
+  as an argument error.** `--ldraw-dir ~nosuchuser/lib` (a shell leaves it
+  unexpanded) or the same in `LDRAW_LIBRARY_PATH` crashed with `RuntimeError:
+  Could not determine home directory`. It now prints the usage and
+  `error: library folder '~nosuchuser/lib' starts with a ~ that names no home
+  folder` and exits 2, before downloading anything.
 - **A wrong-typed render argument is refused by name, not with a raw
   `TypeError`.** `render.check_render_request` (and so `render_ldraw`,
   `render_ldraw_report`) raised `TypeError` for a string `resolution`,

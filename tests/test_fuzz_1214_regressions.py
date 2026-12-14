@@ -240,3 +240,45 @@ def test_setup_with_a_library_folder_that_is_a_file_exits_1(
     assert capsys.readouterr().out.endswith(
         "\nSetup finished with warnings — see messages above for manual steps.\n"
     )
+
+
+# ------------------------------------------- a library folder under ~nosuchuser
+
+
+NO_USER = "~nosuchuser_ldraw_mcp_fuzz/lib"
+
+
+@pytest.mark.parametrize("via_env", [False, True], ids=["--ldraw-dir", "env"])
+def test_a_library_folder_under_an_unknown_user_is_an_argument_error(
+    monkeypatch, capsys, tmp_path, via_env
+):
+    """`Path.expanduser` raises RuntimeError for `~name` when there is no user
+    `name` (a shell leaves such a word unexpanded), and setup let it escape as
+    a traceback. It is now refused the way argparse refuses a bad argument."""
+    calls = _serve_library(monkeypatch)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("LDRAW_LIBRARY_PATH", raising=False)
+    monkeypatch.setattr(
+        sys, "argv", ["ldraw-mcp-setup", "--skip-addon", "--ldraw-dir", "~/lib"]
+    )
+    setup_cli.main()  # ~ alone is HOME: installs and returns
+    assert (tmp_path / "lib" / "parts" / "3001.dat").is_file()
+    assert len(calls) == 1
+    capsys.readouterr()
+
+    argv = ["ldraw-mcp-setup", "--skip-addon"]
+    if via_env:
+        monkeypatch.setenv("LDRAW_LIBRARY_PATH", NO_USER)
+    else:
+        argv += ["--ldraw-dir", NO_USER]
+    monkeypatch.setattr(sys, "argv", argv)
+    with pytest.raises(SystemExit) as caught:
+        setup_cli.main()
+    assert caught.value.code == 2
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert err.endswith(
+        f"ldraw-mcp-setup: error: library folder {NO_USER!r} starts with a ~ "
+        "that names no home folder\n"
+    )
+    assert len(calls) == 1  # refused before downloading

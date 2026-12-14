@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **`bill_of_materials` lists each folder of a model's tree once.** Every
+  distinct sibling `.ldr`/`.mpd` name a model referenced listed the model's
+  folder again, so a model with many such names beside many files took time
+  that grew with both (8,000 names beside 300 files: 7 s), with no timeout to
+  stop it. Each folder is now listed once per call; the parts list is
+  unchanged.
 - **The render tools refuse a model that is not a regular file or is past the
   32 MiB model limit, and the parts list no longer blocks on one.**
   `render_ldraw_file` handed any existing path to Blender, so a device such

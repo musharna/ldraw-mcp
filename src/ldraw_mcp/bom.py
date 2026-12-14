@@ -237,6 +237,21 @@ class _Model:
         self._memo: dict[str, Counter] = {}
         self._scopes: dict[str, tuple[str, str]] = {}
         self._loaded_siblings: dict[str, str | None] = {}
+        self._listings: dict[Path, dict[str, Path]] = {}
+
+    def _listing(self, folder: Path) -> dict[str, Path]:
+        """{lower-case name: entry} for a folder of the model's tree, listed
+        once per model; where two names differ only in case, the first listed
+        wins. A model of N distinct sibling names listed the folder N times,
+        so its cost grew with names x folder size."""
+        listing = self._listings.get(folder)
+        if listing is None:
+            listing = {}
+            if folder.is_dir():
+                for child in folder.iterdir():
+                    listing.setdefault(child.name.lower(), child)
+            self._listings[folder] = listing
+        return listing
 
     def _sibling(self, name: str) -> str | None:
         """Section key for a sibling model file named `name`, loading it once.
@@ -250,15 +265,11 @@ class _Model:
             return self._loaded_siblings[name]
         found = self.directory
         for segment in name.split("/"):
-            matches = (
-                [c for c in found.iterdir() if c.name.lower() == segment]
-                if found.is_dir()
-                else []
-            )
-            if not matches:
+            match = self._listing(found).get(segment)
+            if match is None:
                 self._loaded_siblings[name] = None
                 return None
-            found = matches[0]
+            found = match
         check_inside(found, self.directory, name)
         key = f"file:{name}"
         sub_main, sub_sections = _split_sections(_read_model(found), name)

@@ -32,7 +32,9 @@ dependencies = [
 # runners that have no Blender. Without it that control ImportErrors, and the
 # only thing that keeps it green today is the module-level skip it should not
 # have been under.
-test = ["pytest", "numpy"]
+# hypothesis runs tests/test_fuzz_properties.py, the property fuzz of every
+# public entry point (derandomized, bounded: the same examples on every run).
+test = ["pytest", "numpy", "hypothesis"]
 
 [project.scripts]
 ldraw-mcp = "ldraw_mcp.server:main"

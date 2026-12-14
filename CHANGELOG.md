@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+- **An `LDRAW_MCP_BLENDER` or `LDRAW_LIBRARY_PATH` that names nothing is
+  refused, not skipped.** An `LDRAW_MCP_BLENDER` naming a path that does not
+  exist was passed over, and renders ran whichever Blender was on `PATH`.
+  An `LDRAW_LIBRARY_PATH` without a `parts/` folder was passed over too, and
+  renders, `bill_of_materials`, `lookup_color` and `search_parts` answered
+  from `~/.ldraw` instead. With neither fallback present, `check_renderer`
+  said NOT FOUND and told you to set the variable you had set. Every tool now
+  refuses with `LDRAW_MCP_BLENDER is set to '<path>', which does not exist`
+  or `LDRAW_LIBRARY_PATH is set to '<path>', which has no parts/ folder`.
+  `render.find_blender`, `render.ldraw_library_dir` and
+  `render.is_available` raise `LDrawRenderError` with the same text. An
+  empty value still means unset. **If one of these variables is set wrong
+  where things work today, the tools will now refuse until you fix or unset
+  it.**
+- **A malformed report from the render script is refused by name.** The
+  renderer read the script's report line loosely. A report without its
+  `refused` list counted as "nothing refused", and a `missing` value that
+  was a string came out in the warning one character at a time. Other shapes
+  reached the caller as a bare `Expecting value: line 1 column 29` or as
+  `Error executing tool render_ldraw_text`, with no reason. Any line but
+  `{"missing": [...], "refused": [...]}` (lists of strings) now fails the
+  render with `blender's report is not ...`, quoting the line. This
+  happens only when the render script and the package are out of step.
 - **A part name too long for the filesystem is listed as not in the
   library.** With a library installed, `bill_of_materials` refused a whole
   model with `[Errno 36] File name too long` when one reference was longer

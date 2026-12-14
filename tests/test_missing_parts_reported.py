@@ -96,13 +96,15 @@ def test_the_report_is_read_from_blender_and_its_absence_is_an_error(
     out = tmp_path / "out.png"
 
     _fake_blender(
-        monkeypatch, tmp_path, "noise\n" + _report(missing=["a b.dat", "s\\x.dat"])
+        monkeypatch,
+        tmp_path,
+        "noise\n" + _report(missing=["a b.dat", "s\\x.dat"], refused=[]),
     )
     result = ldraw_render.render_ldraw_report(str(model), str(out), azimuths=(0,))
     assert result.png == str(out) and out.exists()
     assert result.missing_files == ("a b.dat", "s\\x.dat")
 
-    _fake_blender(monkeypatch, tmp_path, _report(missing=[]))
+    _fake_blender(monkeypatch, tmp_path, _report(missing=[], refused=[]))
     assert (
         ldraw_render.render_ldraw_report(
             str(model), str(out), azimuths=(0,)

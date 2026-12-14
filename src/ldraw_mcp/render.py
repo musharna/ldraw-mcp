@@ -10,10 +10,13 @@ and an LDraw parts library (~/.ldraw). Everything degrades gracefully:
 callers check is_available() or catch LDrawRenderError.
 
 Environment variables:
-  LDRAW_MCP_BLENDER   path to the blender binary (overrides PATH lookup)
+  LDRAW_MCP_BLENDER   path to the blender binary (overrides PATH lookup);
+                      set to a path that does not exist, every lookup
+                      raises LDrawRenderError naming it
   LDRAW_MCP_DISABLE   set to "1" to turn rendering off: is_available() is
                       False and render_ldraw() refuses
-  LDRAW_LIBRARY_PATH   path to the LDraw parts library
+  LDRAW_LIBRARY_PATH   path to the LDraw parts library; set to a folder
+                      without parts/, every lookup raises LDrawRenderError
 """
 
 import json
@@ -105,13 +108,44 @@ class RenderResult:
 
 
 def _read_report(output: str) -> dict | None:
-    """The report blender_script.py printed, or None when it printed none."""
+    """The report blender_script.py printed, or None when it printed none.
+
+    The report is exactly {"missing": [names], "refused": [messages]}; any
+    other line after the prefix means this file and blender_script.py are out
+    of step, and is refused with the line itself. Read loosely, a report
+    without "refused" passed as "nothing refused", a string of missing names
+    was listed one character at a time, and the rest reached the caller as a
+    bare `Expecting value` or a masked KeyError.
+    """
     lines = [ln for ln in output.splitlines() if ln.startswith(REPORT_PREFIX)]
     if not lines:
         return None
     if len(lines) > 1:
         raise LDrawRenderError(f"blender reported {len(lines)} times; expected once")
-    return json.loads(lines[0][len(REPORT_PREFIX) :])
+    line = lines[0]
+    shown = line[:300]  # the line is model data; a megabyte of it is no help
+    try:
+        report = json.loads(line[len(REPORT_PREFIX) :])
+    except ValueError as exc:
+        raise LDrawRenderError(
+            f"blender's report is not JSON ({exc}): {shown!r}; "
+            "blender_script.py and render.py are out of step"
+        ) from exc
+    well_formed = (
+        isinstance(report, dict)
+        and sorted(report) == ["missing", "refused"]
+        and all(
+            isinstance(report[key], list)
+            and all(isinstance(item, str) for item in report[key])
+            for key in report
+        )
+    )
+    if not well_formed:
+        raise LDrawRenderError(
+            'blender\'s report is not {"missing": [names], "refused": [messages]}: '
+            f"{shown!r}; blender_script.py and render.py are out of step"
+        )
+    return report
 
 
 # Bounds on what a caller may ask Blender for. Below them Blender does not
@@ -196,8 +230,20 @@ def check_render_request(
 
 
 def find_blender() -> str | None:
+    """LDRAW_MCP_BLENDER when it is set, else `blender` on PATH, else
+    ~/.local/bin/blender; None when nothing is found.
+
+    A set LDRAW_MCP_BLENDER that names nothing is refused, not skipped:
+    skipping it ran whichever Blender was on PATH instead of the one asked for,
+    or reported NOT FOUND and told the caller to set the variable they had set.
+    """
     env = os.environ.get("LDRAW_MCP_BLENDER")
-    if env and Path(env).exists():
+    if env:
+        if not Path(env).exists():
+            raise LDrawRenderError(
+                f"LDRAW_MCP_BLENDER is set to {env!r}, which does not exist; "
+                "point it at the blender binary, or unset it to search PATH"
+            )
         return env
     found = shutil.which("blender")
     if found:
@@ -207,10 +253,23 @@ def find_blender() -> str | None:
 
 
 def ldraw_library_dir() -> Path | None:
+    """LDRAW_LIBRARY_PATH when it is set, else ~/.ldraw, else
+    /usr/share/ldraw: the first with a parts/ folder; None when none has one.
+
+    A set LDRAW_LIBRARY_PATH without parts/ is refused, not skipped, for the
+    reason find_blender gives: skipping it rendered with, and answered every
+    query from, a different library than the one asked for.
+    """
     env = os.environ.get("LDRAW_LIBRARY_PATH")
-    candidates = [Path(env)] if env else []
-    candidates += [Path.home() / ".ldraw", Path("/usr/share/ldraw")]
-    for c in candidates:
+    if env:
+        if not (Path(env) / "parts").is_dir():
+            raise LDrawRenderError(
+                f"LDRAW_LIBRARY_PATH is set to {env!r}, which has no parts/ folder; "
+                "run `ldraw-mcp-setup` to install the library there, or point it "
+                "at an LDraw library"
+            )
+        return Path(env)
+    for c in (Path.home() / ".ldraw", Path("/usr/share/ldraw")):
         if (c / "parts").is_dir():
             return c
     return None
@@ -311,7 +370,8 @@ def render_ldraw_report(
                 f"{exc.strerror or exc} (set LDRAW_MCP_BLENDER to the blender binary)"
             ) from exc
         report = _read_report(proc.stdout)
-        refused = (report or {}).get("refused") or []
+        # No report at all is decided below, by whether the render failed.
+        refused = report["refused"] if report is not None else []
         if refused:
             # The reference rule refused the model inside Blender. Same check,
             # same error as bill_of_materials gives for this model.
@@ -321,7 +381,7 @@ def render_ldraw_report(
         missing = [v for v in views if not v.exists()]
         if proc.returncode != 0 or missing:
             tail = "\n".join((proc.stdout + proc.stderr).splitlines()[-15:])
-            not_found = (report or {}).get("missing") or []
+            not_found = report["missing"] if report is not None else []
             hint = (
                 f"\nnot found in the LDraw library: {', '.join(not_found)}"
                 if not_found

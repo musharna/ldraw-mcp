@@ -38,11 +38,34 @@ def test_find_blender_prefers_an_existing_env_override(home, tmp_path, monkeypat
     assert render.find_blender() == str(exe)
 
 
-def test_find_blender_ignores_an_env_override_that_does_not_exist(
+def test_find_blender_refuses_an_env_override_that_does_not_exist(
     home, tmp_path, monkeypatch
 ):
-    monkeypatch.setenv("LDRAW_MCP_BLENDER", str(tmp_path / "missing"))
-    assert render.find_blender() is None
+    """Fail-loud audit 2026-12-14: an override that named nothing was skipped,
+    so the search ran on and found another Blender (or reported NOT FOUND and
+    said to set the variable that was set). A blender on PATH and one under
+    ~/.local/bin are both present here, so skipping cannot read as None."""
+    local = home / ".local" / "bin" / "blender"
+    local.parent.mkdir(parents=True)
+    local.write_text("")
+    monkeypatch.setattr(render.shutil, "which", lambda name: "/usr/bin/blender")
+    missing = str(tmp_path / "missing")
+    monkeypatch.setenv("LDRAW_MCP_BLENDER", missing)
+
+    with pytest.raises(render.LDrawRenderError) as info:
+        render.find_blender()
+    assert str(info.value) == (
+        f"LDRAW_MCP_BLENDER is set to {missing!r}, which does not exist; "
+        "point it at the blender binary, or unset it to search PATH"
+    )
+    with pytest.raises(render.LDrawRenderError):
+        render.is_available()
+
+    # Positive controls, same test: an empty value is unset, and unset searches.
+    monkeypatch.setenv("LDRAW_MCP_BLENDER", "")
+    assert render.find_blender() == "/usr/bin/blender"
+    monkeypatch.delenv("LDRAW_MCP_BLENDER")
+    assert render.find_blender() == "/usr/bin/blender"
 
 
 def test_find_blender_asks_which_for_exactly_blender(home, monkeypatch):
@@ -83,10 +106,32 @@ def test_library_dir_prefers_env_path_when_it_has_parts(home, tmp_path, monkeypa
     assert render.ldraw_library_dir() == env_lib
 
 
-def test_library_dir_skips_an_env_path_without_parts(home, tmp_path, monkeypatch):
-    (tmp_path / "env-lib").mkdir()  # no parts/ inside
+def test_library_dir_refuses_an_env_path_without_parts(home, tmp_path, monkeypatch):
+    """Fail-loud audit 2026-12-14: the override was skipped and ~/.ldraw used
+    in its place, so renders and every query answered from a library the
+    caller had not asked for."""
+    env_lib = tmp_path / "env-lib"
+    env_lib.mkdir()  # no parts/ inside
     home_lib = _library(home / ".ldraw")
-    monkeypatch.setenv("LDRAW_LIBRARY_PATH", str(tmp_path / "env-lib"))
+    monkeypatch.setenv("LDRAW_LIBRARY_PATH", str(env_lib))
+    monkeypatch.setattr(render.shutil, "which", lambda name: "/usr/bin/blender")
+
+    with pytest.raises(render.LDrawRenderError) as info:
+        render.ldraw_library_dir()
+    assert str(info.value) == (
+        f"LDRAW_LIBRARY_PATH is set to {str(env_lib)!r}, which has no parts/ "
+        "folder; run `ldraw-mcp-setup` to install the library there, or point "
+        "it at an LDraw library"
+    )
+    with pytest.raises(render.LDrawRenderError):
+        render.is_available()
+
+    # Positive controls, same test: the same folder once it holds parts/ is
+    # the library, and an empty value is unset, so ~/.ldraw is found.
+    (env_lib / "parts").mkdir()
+    assert render.ldraw_library_dir() == env_lib
+    assert render.is_available() is True
+    monkeypatch.setenv("LDRAW_LIBRARY_PATH", "")
     assert render.ldraw_library_dir() == home_lib
 
 

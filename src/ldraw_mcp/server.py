@@ -97,12 +97,25 @@ def _surfaces_refusals(tool):
 @_surfaces_refusals
 def check_renderer() -> str:
     """Report whether the LDraw rendering stack is available and why not."""
-    blender = ldraw_render.find_blender()
-    library = ldraw_render.ldraw_library_dir()
+    # A lookup refuses an override that names nothing (LDrawRenderError). Here
+    # that refusal IS the diagnosis, so it is reported on its piece's line
+    # rather than raised: raising showed only the first broken piece, and
+    # hid whether the other was found.
+    refused = False
+    found = {}
+    for piece, lookup in (
+        ("blender", ldraw_render.find_blender),
+        ("library", ldraw_render.ldraw_library_dir),
+    ):
+        try:
+            found[piece] = lookup()
+        except ldraw_render.LDrawRenderError as exc:
+            found[piece], refused = f"REFUSED: {exc}", True
     lines = [
-        f"blender: {blender or 'NOT FOUND (install Blender or set LDRAW_MCP_BLENDER)'}",
-        f"ldraw library: {library or 'NOT FOUND (run ldraw-mcp-setup or set LDRAW_LIBRARY_PATH)'}",
-        f"available: {ldraw_render.is_available()}",
+        f"blender: {found['blender'] or 'NOT FOUND (install Blender or set LDRAW_MCP_BLENDER)'}",
+        f"ldraw library: {found['library'] or 'NOT FOUND (run ldraw-mcp-setup or set LDRAW_LIBRARY_PATH)'}",
+        # is_available() repeats both lookups, so it would raise the refusal.
+        f"available: {False if refused else ldraw_render.is_available()}",
     ]
     return "\n".join(lines)
 

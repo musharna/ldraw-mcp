@@ -40,8 +40,11 @@ def _contained(root: Path, rel: str) -> Path:
     `..` component or an absolute name would otherwise write anywhere the
     process can (zip-slip). Every member is checked before anything is written.
     """
-    base = root.resolve()
-    target = (base / rel).resolve()
+    # realpath, not Path.resolve(): before Python 3.13 resolve() raises
+    # RuntimeError when `root` holds a symlink loop, past the installers'
+    # except. A loop is then refused by the write that meets it (an OSError).
+    base = Path(os.path.realpath(root))
+    target = Path(os.path.realpath(base / rel))
     if not target.is_relative_to(base):
         raise ValueError(f"zip member {rel!r} would extract outside {root}")
     return target
@@ -57,7 +60,20 @@ def install_ldraw_library(ldraw_dir: Path, force: bool = False) -> bool:
         _log(f"[ldraw] library already present at {ldraw_dir} — skipping")
         return True
 
-    ldraw_dir.mkdir(parents=True, exist_ok=True)
+    # Inside the failure handling, like every later step: a --ldraw-dir that
+    # is a file, is under one, or is not writable escaped as a traceback.
+    try:
+        ldraw_dir.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        _log(
+            f"[ldraw] cannot create the library folder {ldraw_dir}: "
+            f"{exc.strerror or exc}"
+        )
+        _log(
+            "[ldraw] manual step: re-run with --ldraw-dir (or LDRAW_LIBRARY_PATH) "
+            "naming a folder that can be created"
+        )
+        return False
     _log(f"[ldraw] downloading {LDRAW_LIBRARY_URL} ...")
     try:
         with urllib.request.urlopen(LDRAW_LIBRARY_URL, timeout=120) as resp:  # nosec B310 - fixed https URL
@@ -275,7 +291,14 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    ldraw_dir = Path(args.ldraw_dir).expanduser()
+    try:
+        ldraw_dir = Path(args.ldraw_dir).expanduser()
+    except RuntimeError:
+        # `~name` for a user that does not exist (a shell leaves it as typed),
+        # or `~` with no HOME: expanduser has no folder to give.
+        parser.error(
+            f"library folder {args.ldraw_dir!r} starts with a ~ that names no home folder"
+        )
     ok = True
 
     if not args.skip_library:

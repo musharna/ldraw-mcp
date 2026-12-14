@@ -9,6 +9,53 @@
   exactly one of `path` and `text`". The MCP tool is unchanged: it checks its
   own `path`/`ldr` pair, with its own message, before it calls this. Found
   while killing the surviving mutants of `bom.bill_of_materials` (#40).
+- **A part name too long for the filesystem is listed as not in the
+  library.** With a library installed, `bill_of_materials` refused a whole
+  model with `[Errno 36] File name too long` when one reference was longer
+  than the filesystem allows (255 bytes on most): looking the part up raised
+  instead of answering "not there". That part is now a row with
+  `in_library: false` and is named in `parts_not_in_library`, like any other
+  part the library lacks.
+- **`bom.search_parts` refuses a non-integer `limit` by name.** Called from
+  Python, a `limit` of `2.5` passed the range check and crashed with a
+  `TypeError` slicing the results, and a string or `None` crashed comparing
+  it. It now raises `ValueError: limit must be an integer, got ...`; `True`
+  is refused the same way. The MCP tool is unchanged: its `limit` is typed
+  before it reaches this check.
+- **An LDConfig.ldr with a non-integer `CODE` or `ALPHA` is named with its
+  line.** `lookup_color` and `bill_of_materials` reported such a library as
+  `invalid literal for int() with base 10: 'x'`, naming neither the file nor
+  the line. They now refuse with `LDConfig.ldr:<line>: CODE 'x' is not an
+  integer`, like every other malformed `!COLOUR` line.
+- **An integer azimuth too large for a float is refused by name.**
+  `render.check_render_request` (and so `render_ldraw`, `render_ldraw_report`)
+  raised `OverflowError` for an azimuth such as `10**400`, because its
+  finiteness check converts to float. It now raises the promised
+  `ValueError`: `azimuth too large to be a finite number of degrees`. The MCP
+  tools are unchanged: they parse azimuths with `float()`, which gives `inf`,
+  already refused.
+- **`ldraw-mcp-setup` with a library folder it cannot create fails with a
+  message, not a traceback.** A `--ldraw-dir` (or `LDRAW_LIBRARY_PATH`) that
+  is a file, is under a file, or is not writable crashed with
+  `FileExistsError`, `NotADirectoryError` or `PermissionError`. It now prints
+  `[ldraw] cannot create the library folder <dir>: <reason>` and a manual
+  step, and the setup exits 1 like any other failed step.
+- **`ldraw-mcp-setup` refuses a `~user` library folder for an unknown user
+  as an argument error.** `--ldraw-dir ~nosuchuser/lib` (a shell leaves it
+  unexpanded) or the same in `LDRAW_LIBRARY_PATH` crashed with `RuntimeError:
+  Could not determine home directory`. It now prints the usage and
+  `error: library folder '~nosuchuser/lib' starts with a ~ that names no home
+  folder` and exits 2, before downloading anything.
+- **A referenced model file that is a symlink loop is refused on Python 3.11
+  and 3.12 too.** There `bill_of_materials` answered only `Error executing
+  tool bill_of_materials`, because `Path.resolve()` raises `RuntimeError` on
+  a loop before 3.13. Every supported Python now gives the reason:
+  `Too many levels of symbolic links: '<file>'`.
+- **`ldraw-mcp-setup` into a folder holding a symlink loop fails with a
+  message on Python 3.11 and 3.12 too.** A library or addons folder holding a
+  looping symlink crashed both installers there with `RuntimeError: Symlink
+  loop from ...`. They now log the filesystem's refusal and the manual step,
+  as on 3.13.
 - **A wrong-typed render argument is refused by name, not with a raw
   `TypeError`.** `render.check_render_request` (and so `render_ldraw`,
   `render_ldraw_report`) raised `TypeError` for a string `resolution`,

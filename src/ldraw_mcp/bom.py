@@ -24,6 +24,8 @@ leaf - part files are never descended into.
 
 from __future__ import annotations
 
+import errno
+import numbers
 import os
 from collections import Counter
 from dataclasses import dataclass
@@ -94,7 +96,10 @@ def check_reference(name: str) -> str:
 def check_inside(found: Path, directory: Path, name: str) -> None:
     """LDrawModelError when `found`, a file in the model's `directory` (already
     resolved), is a link to somewhere outside it."""
-    if not found.resolve().is_relative_to(directory):
+    # realpath, not Path.resolve(): before Python 3.13 resolve() raises
+    # RuntimeError on a symlink loop, which the server masks as a bug. A loop
+    # left inside the folder is refused by the read that follows (ELOOP).
+    if not Path(os.path.realpath(found)).is_relative_to(directory):
         raise LDrawModelError(
             f"reference {name!r} resolves outside the model's directory; refusing to follow it"
         )
@@ -329,13 +334,22 @@ def parse_ldconfig(text: str) -> dict[int, dict]:
             ),
             None,
         )
-        code = int(fields["CODE"])
+        numbers_in = {}
+        for key in ("CODE", "ALPHA"):
+            if key in fields:
+                try:
+                    numbers_in[key] = int(fields[key])
+                except ValueError:
+                    raise LDrawLibraryError(
+                        f"LDConfig.ldr:{lineno}: {key} {fields[key]!r} is not an integer"
+                    ) from None
+        code = numbers_in["CODE"]
         colours[code] = {
             "code": code,
             "name": tokens[2],
             "rgb": fields["VALUE"].upper(),
             "edge": fields.get("EDGE", "").upper() or None,
-            "alpha": int(fields["ALPHA"]) if "ALPHA" in fields else None,
+            "alpha": numbers_in.get("ALPHA"),
             "finish": finish,
         }
     return colours
@@ -376,7 +390,16 @@ def part_description(library: Path, name: str) -> str | None:
     if any(seg in ("", ".", "..") for seg in rel.split("/")):
         return None
     candidate = library / "parts" / rel
-    return _header_description(candidate) if candidate.is_file() else None
+    try:
+        found = candidate.is_file()
+    except OSError as exc:
+        # is_file() answers False for a missing file but raises for a name the
+        # filesystem cannot hold (past NAME_MAX), which names no part either.
+        # Any other error is the library being unreadable, not the part absent.
+        if exc.errno != errno.ENAMETOOLONG:
+            raise
+        return None
+    return _header_description(candidate) if found else None
 
 
 # --------------------------------------------------------------------------
@@ -509,6 +532,13 @@ def search_parts(query: str, library: Path | None, limit: int = 50) -> dict:
     needle = " ".join(query.lower().split())
     if not needle:
         raise ValueError("empty part query; give one or more words from a description")
+    # The type before the range: 2.5 is inside it and then cannot slice the
+    # hits, and a string cannot be compared with it at all. ValueError, not
+    # TypeError, like every refusal here: the server passes ValueError's text
+    # to the caller and masks a TypeError as a bug.
+    whole = isinstance(limit, numbers.Integral) and not isinstance(limit, bool)
+    if not whole:
+        raise ValueError(f"limit must be an integer, got {limit!r}")
     if not 1 <= limit <= MAX_SEARCH_RESULTS:
         raise ValueError(
             f"limit must be between 1 and {MAX_SEARCH_RESULTS}, got {limit}"

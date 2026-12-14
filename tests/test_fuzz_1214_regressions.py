@@ -87,3 +87,22 @@ def test_only_a_name_too_long_reads_as_absent_other_errors_still_raise(monkeypat
     with pytest.raises(OSError) as caught:
         bom.part_description(FIXTURE_LIBRARY, "3001.dat")
     assert caught.value is denied
+
+
+# ------------------------------------------- search_parts with a non-integer limit
+
+
+@pytest.mark.parametrize("limit", [2.5, 1.0, True, "5", None])
+def test_a_limit_that_is_not_an_integer_is_refused_by_name(limit):
+    """`search_parts` refuses a limit by name, but checked only its range: 2.5
+    passed `1 <= limit <= 200` and then crashed slicing the hits (TypeError)."""
+    found = bom.search_parts("brick", FIXTURE_LIBRARY, 1)
+    assert found == {
+        "query": "brick",
+        "total_matches": 3,
+        "truncated": True,
+        "parts": [{"part": "3001.dat", "description": "Brick  2 x  4"}],
+    }
+    with pytest.raises(ValueError) as caught:
+        bom.search_parts("brick", FIXTURE_LIBRARY, limit)
+    assert str(caught.value) == f"limit must be an integer, got {limit!r}"

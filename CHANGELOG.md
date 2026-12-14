@@ -9,6 +9,12 @@
   instead of answering "not there". That part is now a row with
   `in_library: false` and is named in `parts_not_in_library`, like any other
   part the library lacks.
+- **`bom.search_parts` refuses a non-integer `limit` by name.** Called from
+  Python, a `limit` of `2.5` passed the range check and crashed with a
+  `TypeError` slicing the results, and a string or `None` crashed comparing
+  it. It now raises `ValueError: limit must be an integer, got ...`; `True`
+  is refused the same way. The MCP tool is unchanged: its `limit` is typed
+  before it reaches this check.
 - **A wrong-typed render argument is refused by name, not with a raw
   `TypeError`.** `render.check_render_request` (and so `render_ldraw`,
   `render_ldraw_report`) raised `TypeError` for a string `resolution`,

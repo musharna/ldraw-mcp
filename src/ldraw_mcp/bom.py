@@ -25,6 +25,7 @@ leaf - part files are never descended into.
 from __future__ import annotations
 
 import errno
+import numbers
 import os
 from collections import Counter
 from dataclasses import dataclass
@@ -519,6 +520,13 @@ def search_parts(query: str, library: Path | None, limit: int = 50) -> dict:
     needle = " ".join(query.lower().split())
     if not needle:
         raise ValueError("empty part query; give one or more words from a description")
+    # The type before the range: 2.5 is inside it and then cannot slice the
+    # hits, and a string cannot be compared with it at all. ValueError, not
+    # TypeError, like every refusal here: the server passes ValueError's text
+    # to the caller and masks a TypeError as a bug.
+    whole = isinstance(limit, numbers.Integral) and not isinstance(limit, bool)
+    if not whole:
+        raise ValueError(f"limit must be an integer, got {limit!r}")
     if not 1 <= limit <= MAX_SEARCH_RESULTS:
         raise ValueError(
             f"limit must be between 1 and {MAX_SEARCH_RESULTS}, got {limit}"

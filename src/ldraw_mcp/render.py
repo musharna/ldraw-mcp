@@ -174,9 +174,19 @@ def check_render_request(
         raise ValueError(
             f"{len(azimuths)} azimuths given; between 1 and {MAX_VIEWS} views are rendered"
         )
-    bad = [a for a in azimuths if not math.isfinite(a)]
-    if bad:
-        raise ValueError(f"azimuth {bad[0]} is not a finite number of degrees")
+    for a in azimuths:
+        try:
+            finite = math.isfinite(a)
+        except OverflowError:
+            # isfinite converts to float, and an int or Fraction past 1.8e308
+            # has none. Blender parses each azimuth with float(), so there it
+            # would be inf. Not formatted into the message: str() of an int
+            # past 4300 digits raises too.
+            raise ValueError(
+                "azimuth too large to be a finite number of degrees"
+            ) from None
+        if not finite:
+            raise ValueError(f"azimuth {a} is not a finite number of degrees")
     work = resolution * resolution * samples * len(azimuths)
     if work > MAX_PIXEL_SAMPLES:
         raise ValueError(

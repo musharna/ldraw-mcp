@@ -6,6 +6,7 @@ for the reason it names, and holds the valid path beside the refusal.
 
 import asyncio
 import errno
+from fractions import Fraction
 from pathlib import Path
 
 import pytest
@@ -146,3 +147,26 @@ def test_a_non_integer_code_or_alpha_is_refused_with_its_line(line, message):
     with pytest.raises(bom.LDrawLibraryError) as caught:
         bom.parse_ldconfig(good + "\n" + line)
     assert str(caught.value) == message
+
+
+# ------------------------------------------- an azimuth too large for a float
+
+
+@pytest.mark.parametrize(
+    "huge",
+    [10**400, -(10**400), Fraction(10**400, 3), 10**5000],
+    # 10**5000 is past the 4300 digits str() of an int allows
+    ids=["int", "negative-int", "fraction", "past-str-limit"],
+)
+def test_an_azimuth_too_large_for_a_float_is_refused_by_name(huge):
+    """`check_render_request` promises a ValueError naming the argument, but
+    `math.isfinite` converts to float and raised OverflowError for an integer
+    past 1.8e308: an exception the server masks as a bug. Blender reads every
+    azimuth as a float, so such a number would be inf there."""
+    assert ldraw_render.check_render_request([10**3, Fraction(1, 3)], 24, 640) is None
+    with pytest.raises(ValueError) as caught:
+        ldraw_render.check_render_request([0.0, huge], 24, 640)
+    assert str(caught.value) == "azimuth too large to be a finite number of degrees"
+    with pytest.raises(ValueError) as caught:
+        ldraw_render.check_render_request([float("inf")], 24, 640)
+    assert str(caught.value) == "azimuth inf is not a finite number of degrees"

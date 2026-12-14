@@ -20,6 +20,13 @@
   `invalid literal for int() with base 10: 'x'`, naming neither the file nor
   the line. They now refuse with `LDConfig.ldr:<line>: CODE 'x' is not an
   integer`, like every other malformed `!COLOUR` line.
+- **An integer azimuth too large for a float is refused by name.**
+  `render.check_render_request` (and so `render_ldraw`, `render_ldraw_report`)
+  raised `OverflowError` for an azimuth such as `10**400`, because its
+  finiteness check converts to float. It now raises the promised
+  `ValueError`: `azimuth too large to be a finite number of degrees`. The MCP
+  tools are unchanged: they parse azimuths with `float()`, which gives `inf`,
+  already refused.
 - **A wrong-typed render argument is refused by name, not with a raw
   `TypeError`.** `render.check_render_request` (and so `render_ldraw`,
   `render_ldraw_report`) raised `TypeError` for a string `resolution`,

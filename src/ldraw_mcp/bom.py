@@ -427,7 +427,11 @@ def load_colours(library: Path) -> dict[int, dict]:
         raise LDrawLibraryError(
             f"no LDConfig.ldr in the LDraw library at {library}; run `ldraw-mcp-setup`"
         )
-    return _colours_cached(str(config), config.stat().st_mtime_ns)
+    cached = _colours_cached(str(config), config.stat().st_mtime_ns)
+    # A copy per call: the cached table is shared by every later call in the
+    # process, and lookup_colour hands its entries to the caller. The values
+    # are str, int or None, so copying each entry's dict copies all of it.
+    return {code: dict(entry) for code, entry in cached.items()}
 
 
 def _require_library(library: Path | None) -> Path:

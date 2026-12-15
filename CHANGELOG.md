@@ -20,6 +20,11 @@
   loop among the library's parts made every search fail with "Too many levels
   of symbolic links". Such an entry is now not a part, as `bill_of_materials`
   already treated it, and the search returns the rest.
+- **`bom.load_colours` and `bom.lookup_colour` return copies.** They returned
+  the process-wide cache of LDConfig.ldr itself, so a Python caller that edited
+  a result changed every later colour lookup and bill of materials in the
+  process. The MCP tools were not affected (their results are serialised and
+  never edited).
 - **`bom.bill_of_materials` names its own keywords when it refuses a call.**
   Called from Python with neither or both of `path` and `text`, it said "give
   exactly one of `path` and `ldr`", but `ldr` is the MCP tool's argument and

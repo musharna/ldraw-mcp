@@ -31,6 +31,9 @@
   that second kept its old colours until the server restarted or the file was
   touched again. The cache now keys on mtime and size, as the part-header
   cache already did.
+- **`lookup_color` refuses a query of nothing but separators.** A blank query
+  was refused, but `_`, `-` or ` - ` squashed to an empty name and matched
+  every colour in LDConfig.ldr. It is now refused the same way, by name.
 - **`bom.bill_of_materials` names its own keywords when it refuses a call.**
   Called from Python with neither or both of `path` and `text`, it said "give
   exactly one of `path` and `ldr`", but `ldr` is the MCP tool's argument and

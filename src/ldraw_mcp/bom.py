@@ -547,6 +547,12 @@ def lookup_colour(query: str, library: Path | None) -> dict:
         code = parse_colour_code(wanted)
     except ValueError:
         needle = _squash(wanted)
+        if not needle:
+            # "" is a substring of every name: the whole table, not a match
+            raise ValueError(
+                f"colour query {query!r} has nothing but separators; "
+                "give a code or part of a name"
+            ) from None
         matches = [c for c in colours.values() if needle in _squash(c["name"])]
         matches.sort(key=lambda c: (_squash(c["name"]) != needle, c["code"]))
         return {"query": query, "by": "name", "matches": matches}

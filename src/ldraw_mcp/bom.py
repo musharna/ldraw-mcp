@@ -569,13 +569,25 @@ def lookup_colour(query: str, library: Path | None) -> dict:
 _HEADER_CACHE: dict[str, tuple[int, int, str]] = {}
 
 
+def _is_file(entry: os.DirEntry) -> bool:
+    """`os.path.isfile` for a scandir entry: False for an entry whose target
+    cannot be looked at. `DirEntry.is_file()` absorbs only a missing target and
+    raised for a symlink loop (ELOOP), so one such entry among the parts made
+    every search fail; `Path.is_file()`, which part_description asks about the
+    same library, already read it as no file."""
+    try:
+        return entry.is_file()
+    except OSError:
+        return False
+
+
 def _part_index(parts_dir: Path) -> list[tuple[str, str]]:
     entries = []
     with os.scandir(parts_dir) as listing:
         for entry in listing:
-            if not entry.name.lower().endswith(".dat") or not entry.is_file():
+            if not entry.name.lower().endswith(".dat") or not _is_file(entry):
                 continue
-            stat = entry.stat()
+            stat = entry.stat()  # cached by is_file(): no second lookup
             cached = _HEADER_CACHE.get(entry.path)
             if cached is None or cached[:2] != (stat.st_mtime_ns, stat.st_size):
                 cached = (

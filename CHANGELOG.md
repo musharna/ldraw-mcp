@@ -16,6 +16,10 @@
   blocked the call forever or read until memory ran out. The file is now
   opened without waiting, checked again as opened, and read no further than
   the limit.
+- **`search_parts` skips a parts-folder entry it cannot look at.** One symlink
+  loop among the library's parts made every search fail with "Too many levels
+  of symbolic links". Such an entry is now not a part, as `bill_of_materials`
+  already treated it, and the search returns the rest.
 - **`bom.bill_of_materials` names its own keywords when it refuses a call.**
   Called from Python with neither or both of `path` and `text`, it said "give
   exactly one of `path` and `ldr`", but `ldr` is the MCP tool's argument and

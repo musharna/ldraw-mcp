@@ -10,6 +10,13 @@
   whether the other was found. That piece's line now reads `REFUSED: <the
   error>`, the other piece is still looked up and shown, and `available` is
   `False`.
+- **`render_ldraw_text` renders a model with non-ASCII text on a host whose
+  locale is not UTF-8.** The inline model was written to its temporary file
+  in the locale's encoding, so under such a locale (and on Windows, whose
+  default is the ANSI code page) a name such as `0 Name: café` was refused
+  with `'ascii' codec can't encode character` before Blender started, or
+  written in bytes the package's UTF-8 model reader could not read, while
+  `bill_of_materials` counted the same text. It is now written as UTF-8.
 - **`bom.bill_of_materials` names its own keywords when it refuses a call.**
   Called from Python with neither or both of `path` and `text`, it said "give
   exactly one of `path` and `ldr`", but `ldr` is the MCP tool's argument and

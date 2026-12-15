@@ -204,9 +204,12 @@ def render_ldraw_text(
     # The directory owns the file from before it exists, so a write that
     # fails (a lone surrogate cannot be encoded) removes it too. A file made
     # first and cleaned up in a later `finally` leaked in exactly that case.
+    # UTF-8, not the locale's encoding: every reader of a model here
+    # (bom._read_model, run by Blender's reference rule too) reads UTF-8, and
+    # a non-UTF-8 locale refused any model with a non-ASCII character.
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td) / "model.ldr"
-        tmp.write_text(ldr)
+        tmp.write_text(ldr, encoding="utf-8")
         return _render(str(tmp), azimuths, resolution, samples)
 
 

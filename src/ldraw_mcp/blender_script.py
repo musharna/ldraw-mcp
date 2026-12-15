@@ -70,7 +70,7 @@ def enable_addon():
 REPORT_PREFIX = "LDRAW_MCP_REPORT "
 
 
-def watch_file_lookups(addon, model_dir):
+def watch_file_lookups(addon, model_dir, library_dir):
     """Record every file the importer looks for and does not find, and refuse
     every reference the parts list refuses.
 
@@ -86,6 +86,13 @@ def watch_file_lookups(addon, model_dir):
     for a file found in the model's folder, where it really is. A refused
     reference is not looked up (the importer skips it as missing) and is
     reported under "refused", which stops the render.
+
+    Library files are not checked, even where the library is inside the
+    model's folder (a model in `~`, the library at `~/.ldraw`): a part found
+    there is the library's, which may be a link to anywhere or a zip file the
+    importer reads parts out of by path. Where the model is inside the library
+    instead (its `models/` folder, or the library itself), the model's own
+    folder is the nearer one and its files are checked as before.
     """
     name = addon.__name__ + ".loadldraw.loadldraw"
     loader = sys.modules.get(name)
@@ -99,15 +106,25 @@ def watch_file_lookups(addon, model_dir):
         )
     model_dir = os.path.abspath(model_dir)
     resolved_dir = Path(model_dir).resolve()
+    # The importer expands `~` in the library path, and joins each part's name
+    # onto it as given, so the comparison is on the same unresolved path.
+    library_dir = os.path.abspath(os.path.expanduser(library_dir))
+    library_inside = library_dir != model_dir and Path(library_dir).is_relative_to(
+        model_dir
+    )
     missing, refused = [], []
+
+    def beside_model(found):
+        path = Path(os.path.abspath(found))
+        if library_inside and path.is_relative_to(library_dir):
+            return False
+        return path.is_relative_to(model_dir)
 
     def locate(filename, rootPath=None):
         try:
             ldraw_bom.check_reference(filename)
             found = original(filename, rootPath)
-            if found is not None and Path(os.path.abspath(found)).is_relative_to(
-                model_dir
-            ):
+            if found is not None and beside_model(found):
                 ldraw_bom.check_inside(
                     Path(found), resolved_dir, ldraw_bom.normalise_name(filename)
                 )
@@ -177,7 +194,9 @@ def main():
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     addon = enable_addon()  # factory reset drops enabled addons
-    missing, refused = watch_file_lookups(addon, os.path.dirname(args.ldr))
+    missing, refused = watch_file_lookups(
+        addon, os.path.dirname(args.ldr), args.ldraw_dir
+    )
 
     # the addon's look setup assumes a world exists; empty scenes have none
     world = bpy.data.worlds.new("World")

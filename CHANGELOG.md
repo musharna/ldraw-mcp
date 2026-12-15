@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **The render tools follow a library that lies inside the model's folder.**
+  A model in your home folder with the library at `~/.ldraw` had every part
+  the importer found in the library checked as if it were a file beside the
+  model. Where `~/.ldraw` is a link to the library's real folder, every part
+  "resolved outside the model's directory" and the model was refused; with
+  unofficial parts read from a zipped `ldrawunf.zip`, the render failed with
+  a Blender traceback (`Not a directory`). Library files are not checked,
+  wherever the library is. A file beside the model that links out of its
+  folder is still refused, and a model saved inside the library is checked
+  as before. `bill_of_materials` already listed these models.
 - **`bom.bill_of_materials` names its own keywords when it refuses a call.**
   Called from Python with neither or both of `path` and `text`, it said "give
   exactly one of `path` and `ldr`", but `ldr` is the MCP tool's argument and

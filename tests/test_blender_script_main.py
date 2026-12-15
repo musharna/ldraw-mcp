@@ -73,7 +73,10 @@ def run(monkeypatch, tmp_path):
     model.mkdir()
     lib = tmp_path / "ldraw"
 
-    def run(references, library=None, meshes=None):
+    def run(
+        references, library=None, meshes=None, *, model=model, lib=lib, azimuths=None
+    ):
+        azimuths = ",".join(str(a) for a in AZIMUTHS) if azimuths is None else azimuths
         fake = FakeBlender(
             monkeypatch,
             references=references,
@@ -90,7 +93,7 @@ def run(monkeypatch, tmp_path):
             "blender", "-b", "-P", "blender_script.py", "--",
             "--ldr", str(model / "m.ldr"),
             "--out", str(tmp_path / "view"),
-            "--azimuths=" + ",".join(str(a) for a in AZIMUTHS),
+            "--azimuths=" + azimuths,
             "--elevation", str(ELEVATION),
             "--samples", "8",
             "--resolution", "64",
@@ -225,3 +228,70 @@ def test_a_model_whose_every_part_is_missing_still_reports_them_before_failing(r
     assert str(ended) == "no mesh objects imported — empty or failed import"
     assert out.text() == _report(["9999.dat", "8888.dat"], []) + "\n"
     assert "render" not in [j[0] for j in fake.journal]
+
+
+# ------------------------------------------- a library inside the model's folder
+
+
+def _home(tmp_path, linked):
+    """A model in a home folder whose LDraw library is `~/.ldraw`: a folder, or
+    a link to where the library really is (a package's folder, another disk)."""
+    home = tmp_path / "home"
+    home.mkdir()
+    store = tmp_path / "store" / "ldraw" if linked else home / ".ldraw"
+    (store / "parts").mkdir(parents=True)
+    (store / "parts" / "3001.dat").write_text("0 brick\n")
+    # ImportLDraw reads unofficial parts straight out of `ldrawunf.zip` when
+    # the library has no `unofficial/` folder, and names each one by a path
+    # through the zip file, as if the zip were a folder.
+    (store / "ldrawunf.zip").write_bytes(b"PK\x05\x06" + bytes(18))
+    if linked:
+        (home / ".ldraw").symlink_to(store)
+    (tmp_path / "secret.ldr").write_text("0 secret\n")
+    (home / "link.ldr").symlink_to(tmp_path / "secret.ldr")
+    (home / "sub.ldr").write_text("0 sub\n")
+    return home
+
+
+@pytest.mark.parametrize(
+    ("linked", "part", "found"),
+    [
+        (True, "3001.dat", ".ldraw/parts/3001.dat"),
+        (False, "u.dat", ".ldraw/ldrawunf.zip/parts/u.dat"),
+    ],
+    ids=["linked-library", "zipped-unofficial-parts"],
+)
+def test_a_library_inside_the_models_folder_is_followed_as_the_library(
+    run, tmp_path, linked, part, found
+):
+    """A model in `~` with the library at `~/.ldraw`: every part the importer
+    found in the library is also under the model's folder, and was checked as
+    a file beside the model. Through a linked library each part "resolved
+    outside the model's directory" and the model was refused; a part in a
+    zipped unofficial library crashed the import with NotADirectoryError
+    (stat through the zip file) before the report was printed. Library files
+    are not checked (CHANGELOG); `bill_of_materials` lists this model."""
+    home = _home(tmp_path, linked)
+    library = {
+        part: str(home / found),
+        "sub.ldr": str(home / "sub.ldr"),
+        "link.ldr": str(home / "link.ldr"),
+    }
+    fake, out, code = run(
+        [part, "sub.ldr", "9999.dat"], library, model=home, lib=home / ".ldraw"
+    )
+    assert code == "returned"
+    assert out.text().splitlines()[0] == _report(["9999.dat"], [])
+    assert [j[0] for j in fake.journal].count("render") == 3
+
+    # Control, same library: a file beside the model that links out of the
+    # model's folder is still refused, and nothing is rendered.
+    fake, out, code = run([part, "link.ldr"], library, model=home, lib=home / ".ldraw")
+    assert code == 3
+    refusal = (
+        "reference 'link.ldr' resolves outside the model's directory; "
+        "refusing to follow it"
+    )
+    assert out.text() == _report([], [refusal]) + "\n"
+    assert "render" not in [j[0] for j in fake.journal]
+

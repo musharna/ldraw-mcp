@@ -25,6 +25,7 @@ leaf - part files are never descended into.
 from __future__ import annotations
 
 import errno
+import io
 import numbers
 import os
 import re
@@ -129,7 +130,10 @@ def check_model_file(path: Path) -> None:
     read forever. The renderer calls it before Blender starts, and
     blender_script.py on each file the importer finds beside the model.
     """
-    info = os.stat(path)
+    _check_model_stat(os.stat(path), path)
+
+
+def _check_model_stat(info: os.stat_result, path: Path) -> None:
     if not stat.S_ISREG(info.st_mode):
         raise LDrawModelError(f"{path} is not a regular file; refusing to read it")
     if info.st_size > MAX_MODEL_BYTES:
@@ -229,9 +233,26 @@ def _split_sections(text: str, origin: str) -> tuple[str, dict[str, list[_Ref]]]
 
 
 def _read_model(path: Path) -> str:
+    # The check by name gives the refusals their usual order (a missing file
+    # is FileNotFoundError before anything is opened). It does not decide what
+    # is read: the path can be swapped or grown between a stat and an open, so
+    # the file is opened without waiting (a FIFO's open blocks until a writer
+    # comes), checked again by its own fstat, and read to the limit and no
+    # further.
     check_model_file(path)
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+    with open(fd, "rb") as fh:
+        _check_model_stat(os.fstat(fh.fileno()), path)
+        data = fh.read(MAX_MODEL_BYTES + 1)
+    if len(data) > MAX_MODEL_BYTES:  # grew between the fstat and the read
+        raise LDrawModelError(
+            f"{path} is over {MAX_MODEL_BYTES} bytes; the limit for a model is {MAX_MODEL_BYTES}"
+        )
+    # A text wrapper over the bytes, not bytes.decode(): the same newline
+    # translation and the same decode error text as reading the file in text
+    # mode, which is what this did before.
     try:
-        return path.read_text(encoding="utf-8-sig")
+        return io.TextIOWrapper(io.BytesIO(data), encoding="utf-8-sig").read()
     except UnicodeDecodeError as exc:
         raise LDrawModelError(f"{path} is not UTF-8 text: {exc}") from exc
 

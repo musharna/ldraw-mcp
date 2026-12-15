@@ -9,6 +9,13 @@
   line, so a part line after one of them in a comment was counted but never
   drawn, and each refusal after it named the wrong line. A line now ends only
   at `\n`, `\r\n` or `\r`. LDConfig.ldr is read the same way.
+- **`bill_of_materials` checks the file it reads, not the one it looked at.**
+  A model or sibling file was checked by name (a regular file, at most 32 MiB)
+  and then opened by name again and read to the end. A file that grew in
+  between was read whole, and a FIFO or a link to `/dev/zero` put in its place
+  blocked the call forever or read until memory ran out. The file is now
+  opened without waiting, checked again as opened, and read no further than
+  the limit.
 - **`bom.bill_of_materials` names its own keywords when it refuses a call.**
   Called from Python with neither or both of `path` and `text`, it said "give
   exactly one of `path` and `ldr`", but `ldr` is the MCP tool's argument and

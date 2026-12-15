@@ -15,7 +15,8 @@ Environment variables:
                       raises LDrawRenderError naming it
   LDRAW_MCP_DISABLE   set to "1" to turn rendering off: is_available() is
                       False and render_ldraw() refuses
-  LDRAW_LIBRARY_PATH   path to the LDraw parts library; set to a folder
+  LDRAW_LIBRARY_PATH   path to the LDraw parts library, a leading ~ expanded
+                      as ldraw-mcp-setup expands it; set to a folder
                       without parts/, every lookup raises LDrawRenderError
 """
 

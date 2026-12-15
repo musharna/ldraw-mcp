@@ -2,6 +2,38 @@
 
 ## Unreleased
 
+- **A failed `ldraw-mcp-setup` no longer passes as installed on the next
+  run.** Both installers skip when their folder exists (`parts/` for the
+  library, `io_scene_importldraw/` for the addon). An extraction that stopped
+  partway (a full disk, a member name the filesystem refused, Ctrl-C) left
+  the files written before it, that folder among them, so the next run
+  printed "already present — skipping" and reported success over a broken
+  install. A failed extraction now removes every file and folder that run
+  created before it reports the failure; files that were already there are
+  left in place. An addon install that ends without `__init__.py` is removed
+  the same way.
+- **One addons folder that cannot be written no longer stops the others.**
+  `ldraw-mcp-setup` installs the addon into every Blender version's addons
+  folder, but the first one the filesystem refused ended the loop, so later
+  Blender versions never got the addon. Each folder now fails on its own with
+  `[addon] could not install into <folder>: <reason>`. The rest are still
+  installed, and the run still exits 1 with the manual step.
+- **A malformed record in the GitHub release no longer fails the addon
+  download.** An asset whose `name` was not a string, or that was not an
+  object, failed the whole query with `could not query GitHub release:
+  'NoneType' object has no attribute 'endswith'`. A zip asset with no URL
+  ended the search, though a later asset or the source zip could be
+  downloaded. A bad record is now passed over. A release that is not an
+  object reads as one with nothing to download.
+- **Only a file named exactly `__init__.py` marks the addon package.** A
+  file such as `docs/my__init__.py` in the archive, shallower than the real
+  package, was taken as the package root. Nothing of the addon was installed
+  and the run failed with `__init__.py missing after install`.
+- **`ldraw-mcp-setup` no longer crashes on a character the terminal cannot
+  print.** A library folder whose name is not UTF-8, under a UTF-8 locale, or
+  the em dash in its messages on an ASCII stream ended the setup with
+  `UnicodeEncodeError`. Such a character is now printed as a backslash
+  escape (`\udcff`, `—`).
 - **`bom.bill_of_materials` names its own keywords when it refuses a call.**
   Called from Python with neither or both of `path` and `text`, it said "give
   exactly one of `path` and `ldr`", but `ldr` is the MCP tool's argument and

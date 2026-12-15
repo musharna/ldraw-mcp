@@ -392,7 +392,11 @@ def test_an_install_folder_holding_a_symlink_loop_is_a_logged_failure(
         f"[addon] querying {setup_cli.IMPORTLDRAW_LATEST_API} ...\n"
         "[addon] downloading https://x/a.zip ...\n"
         f"[addon] installing into {addons / 'io_scene_importldraw'}\n"
-        "[addon] refusing the downloaded archive: "
+        # The loop is in this addons folder, not in the archive: since the
+        # 2026-12-15 review the failure names the folder, and the folders
+        # after it would still be installed.
+        f"[addon] could not install into {addons / 'io_scene_importldraw'}: "
+        f"[Errno {errno.EEXIST}] "
     ), out
     assert out.endswith(
         "[addon] manual step: download the addon zip from "

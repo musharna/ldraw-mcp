@@ -30,7 +30,77 @@ IMPORTLDRAW_RELEASES_PAGE = "https://github.com/TobyLobster/ImportLDraw/releases
 
 
 def _log(msg: str) -> None:
+    # Lines carry paths and exception text the stream may not be able to
+    # encode: a folder name that is not UTF-8 (a lone surrogate) under a strict
+    # UTF-8 stdout, or the em dash on an ASCII one. Such a character is
+    # written as a backslash escape rather than ending the setup in a traceback.
+    stream = sys.stdout
+    encoding = getattr(stream, "encoding", None) or "utf-8"
+    errors = getattr(stream, "errors", None) or "strict"
+    try:
+        msg.encode(encoding, errors)
+    except UnicodeEncodeError:
+        msg = msg.encode(encoding, "backslashreplace").decode(encoding)
     print(msg, flush=True)
+
+
+def _make_dirs(path: Path, created: list[Path]) -> None:
+    """`path.mkdir(parents=True, exist_ok=True)`, appending each folder it makes to `created`."""
+    missing = []
+    level = path
+    while not os.path.lexists(level) and level != level.parent:
+        missing.append(level)
+        level = level.parent
+    for folder in reversed(missing):
+        folder.mkdir()
+        created.append(folder)
+    # Raises as before when `path` is taken by a file or a broken link.
+    path.mkdir(parents=True, exist_ok=True)
+
+
+def _undo(created: list[Path]) -> None:
+    """Remove what an extraction created, newest first; never a path it did not create.
+
+    A folder it made holds only what it wrote, so emptied newest first it can
+    be removed; one that something else wrote into since is left in place.
+    """
+    for path in reversed(created):
+        try:
+            if path.is_dir() and not path.is_symlink():
+                path.rmdir()
+            else:
+                path.unlink()
+        except OSError:
+            pass
+
+
+def _extract(zf: zipfile.ZipFile, plan: list[tuple[str, Path]]) -> list[Path]:
+    """Write each (member, target) of `plan`; return the paths this call created.
+
+    Both installers skip when a folder exists (`parts/`, the addon package),
+    so a run that stops partway must not leave that folder behind for the next
+    run to skip on. On any exit but success, including an interrupt, what this
+    call created is removed before the exception goes on. A file it overwrote
+    keeps the new content, as `--force` always did.
+    """
+    created: list[Path] = []
+    done = False
+    try:
+        for member, target in plan:
+            if member.endswith("/"):
+                _make_dirs(target, created)
+            else:
+                _make_dirs(target.parent, created)
+                new = not os.path.lexists(target)
+                with zf.open(member) as src, open(target, "wb") as dst:
+                    if new:
+                        created.append(target)
+                    dst.write(src.read())
+        done = True
+    finally:
+        if not done:
+            _undo(created)
+    return created
 
 
 def _contained(root: Path, rel: str) -> Path:
@@ -102,13 +172,7 @@ def install_ldraw_library(ldraw_dir: Path, force: bool = False) -> bool:
                 else:
                     rel = member
                 plan.append((member, _contained(ldraw_dir, rel)))
-            for member, target in plan:
-                if member.endswith("/"):
-                    target.mkdir(parents=True, exist_ok=True)
-                else:
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    with zf.open(member) as src, open(target, "wb") as dst:
-                        dst.write(src.read())
+            _extract(zf, plan)
     # OSError: the filesystem refusing a member (name too long, a component
     # that is an existing file, ENOSPC) is the archive being unusable here,
     # the same as a zip-slip member, not a crash (#41).
@@ -145,13 +209,27 @@ def _find_addon_asset_url() -> str | None:
     )
     with urllib.request.urlopen(req, timeout=60) as resp:  # nosec B310 - fixed https URL
         release = json.load(resp)
-    for asset in release.get("assets", []):
-        if asset.get("name", "").endswith(".zip"):
-            url = asset.get("browser_download_url")
+    # The release is data from the network: a value of the wrong type costs
+    # only the record that holds it, never the whole listing.
+    if not isinstance(release, dict):
+        return None
+    assets = release.get("assets")
+    for asset in assets if isinstance(assets, list) else []:
+        if not isinstance(asset, dict):
+            continue
+        name, href = asset.get("name"), asset.get("browser_download_url")
+        if (
+            isinstance(name, str)
+            and name.endswith(".zip")
+            and href
+            and isinstance(href, str)
+        ):
+            url = href
             break
     else:
         # fall back to the auto-generated source zip
-        url = release.get("zipball_url")
+        zipball = release.get("zipball_url")
+        url = zipball if isinstance(zipball, str) else None
     # the URL is data from the API response: enforce https rather than trust provenance
     if url and not url.startswith("https://"):
         _log(f"[addon] refusing non-https asset URL from the release API: {url!r}")
@@ -168,7 +246,9 @@ def _addon_root_in_zip(zf: zipfile.ZipFile) -> str | None:
     names = zf.namelist()
     # Look for an __init__.py at depth 1 or 2 whose sibling tree looks like
     # the addon.
-    inits = [n for n in names if n.endswith("__init__.py")]
+    # A file named exactly __init__.py: `docs/my__init__.py` would otherwise
+    # make "docs/my" the package and install none of it.
+    inits = [n for n in names if n.rsplit("/", 1)[-1] == "__init__.py"]
     # Prefer the shallowest __init__.py.
     inits.sort(key=lambda n: n.count("/"))
     for init in inits:
@@ -245,18 +325,23 @@ def install_importldraw_addon(addon_dirs: list[Path], force: bool = False) -> bo
             for addon_dir in addon_dirs:
                 dest = addon_dir / target_name
                 plan = [(member, _contained(dest, rel)) for member, rel in rels]
-                addon_dir.mkdir(parents=True, exist_ok=True)
-                _log(f"[addon] installing into {dest}")
-                for member, target in plan:
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    with zf.open(member) as src, open(target, "wb") as out:
-                        out.write(src.read())
+                # A folder the filesystem refuses (not writable, a component
+                # that is a file, a symlink loop) fails on its own: the
+                # folders after it still get the addon.
+                try:
+                    addon_dir.mkdir(parents=True, exist_ok=True)
+                    _log(f"[addon] installing into {dest}")
+                    created = _extract(zf, plan)
+                except OSError as exc:
+                    _log(f"[addon] could not install into {dest}: {exc}")
+                    ok = False
+                    continue
                 if not (dest / "__init__.py").exists():
                     _log(f"[addon] WARNING: {dest}/__init__.py missing after install")
+                    _undo(created)
                     ok = False
-    # OSError: the filesystem refusing a member (name too long, a component
-    # that is an existing file, ENOSPC) is the archive being unusable here,
-    # the same as a zip-slip member, not a crash (#41).
+    # The filesystem refusing a member (#41) is caught per folder above; an
+    # OSError that reaches here came from reading the archive itself.
     except (zipfile.BadZipFile, ValueError, OSError) as exc:
         _log(f"[addon] refusing the downloaded archive: {exc}")
         _log(manual_step)

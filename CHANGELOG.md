@@ -12,6 +12,16 @@
   wherever the library is. A file beside the model that links out of its
   folder is still refused, and a model saved inside the library is checked
   as before. `bill_of_materials` already listed these models.
+- **`render.render_ldraw` renders the azimuths it accepts, and the render
+  script reads them before it imports anything.** Any real number of degrees
+  passes `check_render_request`, and each is written to Blender as `str()`,
+  so `Fraction(1, 3)` arrived as `1/3`, which the script could not read: the
+  model was imported and every earlier view rendered before the call failed
+  with a Blender traceback. The script now reads a fraction too, and checks
+  the whole `--azimuths` list (and `--elevation`) as an option, so an entry
+  that is not a finite number of degrees is refused with
+  `'<list>' is not a comma-separated list of finite numbers of degrees`
+  before the import. The MCP tools, which take JSON numbers, are unaffected.
 - **`bom.bill_of_materials` names its own keywords when it refuses a call.**
   Called from Python with neither or both of `path` and `text`, it said "give
   exactly one of `path` and `ldr`", but `ldr` is the MCP tool's argument and

@@ -295,3 +295,52 @@ def test_a_library_inside_the_models_folder_is_followed_as_the_library(
     assert out.text() == _report([], [refusal]) + "\n"
     assert "render" not in [j[0] for j in fake.journal]
 
+
+# ------------------------------------------- azimuths as the renderer sends them
+
+
+def test_an_azimuth_the_renderer_accepts_as_a_fraction_is_rendered(run):
+    """`render.check_render_request` accepts any real number of degrees and
+    sends each as `str(a)`: `Fraction(1, 3)` arrives as `1/3`. `float()`
+    refused that inside the render loop, after the import and after every
+    earlier view had rendered, so the call failed as a Blender traceback."""
+    fake, out, code = run(["3001.dat"], azimuths="-60,1/3,-7/2")
+    assert code == "returned"
+    assert out.text().splitlines()[1:] == [
+        f"RENDERED {run.out}_{i}.png" for i in range(3)
+    ]
+    views = [j[2] for j in fake.journal if j[0] == "render"]
+    e = math.radians(ELEVATION)
+    for degrees, view in zip((-60.0, 1 / 3, -3.5), views, strict=True):
+        a = math.radians(degrees)
+        assert view["location"] == pytest.approx(
+            (
+                CENTER[0] + DISTANCE * math.cos(e) * math.cos(a),
+                CENTER[1] + DISTANCE * math.cos(e) * math.sin(a),
+                CENTER[2] + DISTANCE * math.sin(e),
+            ),
+            rel=1e-12,
+        )
+
+
+@pytest.mark.parametrize("azimuths", ["0,x", "0,", "", "0,inf", "0,nan", "1/0"])
+def test_an_azimuth_list_with_a_bad_entry_stops_before_the_import(
+    run, capsys, azimuths
+):
+    """A bad entry was found only in the render loop: the model had been
+    imported, the report printed and each view before it rendered, and the
+    run then ended in a ValueError traceback (or, for `inf`, a math domain
+    error; `nan` rendered a camera at NaN)."""
+    fake, out, code = run(["3001.dat"], azimuths=azimuths)
+    assert code == 2
+    assert fake.journal == []
+    assert out.text() == ""
+    assert capsys.readouterr().err.endswith(
+        f"error: argument --azimuths: {azimuths!r} is not a comma-separated "
+        "list of finite numbers of degrees\n"
+    )
+
+    # Positive control, same test: the default pair renders.
+    fake, out, code = run(["3001.dat"], azimuths="-60,120")
+    assert code == "returned"
+    assert [j[0] for j in fake.journal].count("render") == 2

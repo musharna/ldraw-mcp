@@ -15,6 +15,7 @@ parts library (default ~/.ldraw).
 """
 
 import argparse
+import fractions
 import importlib.util
 import json
 import math
@@ -40,13 +41,46 @@ def _load_reference_rule():
 ldraw_bom = _load_reference_rule()
 
 
+def _number(text):
+    """`text` as a finite float, or None. float() first, so `-0.0` keeps its
+    sign; then a fraction, since render.py writes each azimuth it accepts
+    (any real number) as str(), and str(Fraction(1, 3)) is `1/3`."""
+    try:
+        value = float(text)
+    except ValueError:
+        try:
+            value = float(fractions.Fraction(text))
+        except (ValueError, ZeroDivisionError, OverflowError):
+            return None
+    return value if math.isfinite(value) else None
+
+
+def _degrees(text):
+    value = _number(text)
+    if value is None:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a finite number of degrees")
+    return value
+
+
+def _azimuths(text):
+    """Every view's azimuth, read before anything is imported or rendered: one
+    bad entry used to surface in the render loop, after the import and every
+    view before it."""
+    values = [_number(entry) for entry in text.split(",")]
+    if None in values:
+        raise argparse.ArgumentTypeError(
+            f"{text!r} is not a comma-separated list of finite numbers of degrees"
+        )
+    return values
+
+
 def parse_args():
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
     p = argparse.ArgumentParser()
     p.add_argument("--ldr", required=True)
     p.add_argument("--out", required=True, help="Output path prefix (no extension)")
-    p.add_argument("--azimuths", default="-60,120")
-    p.add_argument("--elevation", type=float, default=22.0)
+    p.add_argument("--azimuths", type=_azimuths, default="-60,120")
+    p.add_argument("--elevation", type=_degrees, default=22.0)
     p.add_argument("--samples", type=int, default=32)
     p.add_argument("--resolution", type=int, default=800)
     p.add_argument("--ldraw-dir", default=str(Path.home() / ".ldraw"))
@@ -259,8 +293,8 @@ def main():
     scene.camera = cam
 
     elev = math.radians(args.elevation)
-    for i, azim_str in enumerate(args.azimuths.split(",")):
-        azim = math.radians(float(azim_str))
+    for i, azimuth in enumerate(args.azimuths):
+        azim = math.radians(azimuth)
         cam.location = (
             center[0] + distance * math.cos(elev) * math.cos(azim),
             center[1] + distance * math.cos(elev) * math.sin(azim),

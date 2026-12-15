@@ -152,11 +152,27 @@ def _missing_files_warning(missing: tuple[str, ...]) -> str:
     )
 
 
+def _parse_azimuths(azimuths: str) -> list[float]:
+    """Each comma-separated azimuth as a float, or a ValueError naming the one
+    that is not a number. float()'s own message (`could not convert string to
+    float: ''`) named neither the argument nor what it should hold."""
+    parsed = []
+    for text in azimuths.split(","):
+        try:
+            parsed.append(float(text))
+        except ValueError:
+            raise ValueError(
+                f"azimuth {text[:200]!r} is not a number of degrees; give "
+                "azimuths as comma-separated degrees, e.g. '-60,120'"
+            ) from None
+    return parsed
+
+
 def _render(ldr_path: str, azimuths: str, resolution: int, samples: int) -> Rendered:
     """The image alone when every referenced file was found; otherwise the
     image and a warning naming the files the importer dropped. A partial
     picture is still returned: it is the model as far as the library has it."""
-    azims = [float(a) for a in azimuths.split(",")]
+    azims = _parse_azimuths(azimuths)
     with tempfile.TemporaryDirectory() as td:
         out = str(Path(td) / "render.png")
         result = ldraw_render.render_ldraw_report(

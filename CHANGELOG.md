@@ -17,6 +17,12 @@
   with `'ascii' codec can't encode character` before Blender started, or
   written in bytes the package's UTF-8 model reader could not read, while
   `bill_of_materials` counted the same text. It is now written as UTF-8.
+- **The render tools name an azimuth that is not a number.** An empty
+  `azimuths`, a doubled or trailing comma, or a word in the list was refused
+  with Python's own `could not convert string to float: ''`, which named
+  neither the argument nor what it should hold. The refusal now reads
+  `azimuth '' is not a number of degrees; give azimuths as comma-separated
+  degrees, e.g. '-60,120'`. What is accepted is unchanged.
 - **`bom.bill_of_materials` names its own keywords when it refuses a call.**
   Called from Python with neither or both of `path` and `text`, it said "give
   exactly one of `path` and `ldr`", but `ldr` is the MCP tool's argument and

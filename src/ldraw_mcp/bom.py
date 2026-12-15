@@ -27,6 +27,7 @@ from __future__ import annotations
 import errno
 import numbers
 import os
+import re
 import stat
 from collections import Counter
 from dataclasses import dataclass
@@ -59,6 +60,17 @@ class LDrawReferenceCycleError(LDrawModelError):
 
 class LDrawLibraryError(LDrawModelError):
     """The LDraw library, or the file needed from it, is not there."""
+
+
+_LINE_BREAK = re.compile(r"\r\n|\r|\n")
+
+
+def _lines(text: str) -> list[str]:
+    """The lines of `text` as a file opened in text mode reads them: ended by
+    `\\n`, `\\r\\n` or `\\r` and nothing else. `str.splitlines()` also breaks
+    at U+2028, form feed, `\\x1c` and five more, which the importer in Blender
+    reads as characters inside a line."""
+    return _LINE_BREAK.split(text)
 
 
 def normalise_name(name: str) -> str:
@@ -160,7 +172,7 @@ def _split_sections(text: str, origin: str) -> tuple[str, dict[str, list[_Ref]]]
     current: list[_Ref] | None = None
     in_data = False
 
-    for lineno, raw in enumerate(text.splitlines(), start=1):
+    for lineno, raw in enumerate(_lines(text), start=1):
         tokens = raw.split()
         if not tokens:
             continue
@@ -329,7 +341,7 @@ class _Model:
 def parse_ldconfig(text: str) -> dict[int, dict]:
     """`0 !COLOUR` lines of an LDConfig.ldr, keyed by code."""
     colours: dict[int, dict] = {}
-    for lineno, raw in enumerate(text.splitlines(), start=1):
+    for lineno, raw in enumerate(_lines(text), start=1):
         tokens = raw.split()
         if len(tokens) < 3 or tokens[0] != "0" or tokens[1].upper() != "!COLOUR":
             continue

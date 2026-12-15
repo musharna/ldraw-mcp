@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **`bill_of_materials` ends a model's lines where the renderer does.** It
+  split a model with `str.splitlines()`, which also breaks a line at U+2028,
+  U+2029, U+0085, form feed, vertical tab and `\x1c`-`\x1e`. The importer in
+  Blender reads the model as a text file, where those are characters inside a
+  line, so a part line after one of them in a comment was counted but never
+  drawn, and each refusal after it named the wrong line. A line now ends only
+  at `\n`, `\r\n` or `\r`. LDConfig.ldr is read the same way.
 - **`bom.bill_of_materials` names its own keywords when it refuses a call.**
   Called from Python with neither or both of `path` and `text`, it said "give
   exactly one of `path` and `ldr`", but `ldr` is the MCP tool's argument and

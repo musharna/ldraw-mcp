@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **`check_renderer` reports an override the filesystem rejects on its own
+  line.** On Python 3.11-3.13 an `LDRAW_MCP_BLENDER` or `LDRAW_LIBRARY_PATH`
+  that the filesystem cannot look at (a name longer than it allows, a folder
+  it may not enter) made the whole report fail with `[Errno 36] File name too
+  long` or `[Errno 13] Permission denied`, so it named one piece and hid
+  whether the other was found. That piece's line now reads `REFUSED: <the
+  error>`, the other piece is still looked up and shown, and `available` is
+  `False`.
 - **`bom.bill_of_materials` names its own keywords when it refuses a call.**
   Called from Python with neither or both of `path` and `text`, it said "give
   exactly one of `path` and `ldr`", but `ldr` is the MCP tool's argument and

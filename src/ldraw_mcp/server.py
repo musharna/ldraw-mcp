@@ -97,10 +97,12 @@ def _surfaces_refusals(tool):
 @_surfaces_refusals
 def check_renderer() -> str:
     """Report whether the LDraw rendering stack is available and why not."""
-    # A lookup refuses an override that names nothing (LDrawRenderError). Here
-    # that refusal IS the diagnosis, so it is reported on its piece's line
-    # rather than raised: raising showed only the first broken piece, and
-    # hid whether the other was found.
+    # A lookup refuses an override that names nothing (LDrawRenderError), and
+    # on Python 3.11-3.13 the filesystem refuses one it cannot look at
+    # (OSError: a name past NAME_MAX, a folder it may not enter). Here that
+    # refusal IS the diagnosis, so it is reported on its piece's line rather
+    # than raised: raising showed only the first broken piece, and hid whether
+    # the other was found.
     refused = False
     found = {}
     for piece, lookup in (
@@ -109,7 +111,7 @@ def check_renderer() -> str:
     ):
         try:
             found[piece] = lookup()
-        except ldraw_render.LDrawRenderError as exc:
+        except (ldraw_render.LDrawRenderError, OSError) as exc:
             found[piece], refused = f"REFUSED: {exc}", True
     lines = [
         f"blender: {found['blender'] or 'NOT FOUND (install Blender or set LDRAW_MCP_BLENDER)'}",

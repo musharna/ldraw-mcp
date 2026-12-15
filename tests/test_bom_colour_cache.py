@@ -7,6 +7,8 @@ popped a code) changed every later lookup in the process, the bill of
 materials' colour names included, until LDConfig.ldr's mtime changed.
 """
 
+import os
+
 import pytest
 
 from ldraw_mcp import bom
@@ -68,3 +70,23 @@ def test_editing_the_loaded_table_does_not_change_the_next_load(library):
     assert again[272]["name"] == "Dark_Blue"
     # still served from the cache, not parsed again
     assert bom._colours_cached.cache_info().misses == 1
+
+
+def test_an_ldconfig_rewritten_within_one_mtime_tick_is_read_again(library):
+    """A filesystem that keeps mtimes to the second (FAT, exFAT, many network
+    mounts) gives a file rewritten within that second the mtime it had. The
+    part-header cache in this module keys on (mtime, size) for this reason;
+    the colour cache keyed on mtime alone and kept serving the old table."""
+    config = library / "LDConfig.ldr"
+    os.utime(config, ns=(1_000_000_000, 1_000_000_000))
+    assert sorted(bom.load_colours(library)) == [4, 272]
+
+    config.write_text(LDCONFIG + "0 !COLOUR Blue CODE 1 VALUE #0055BF EDGE #333333\n")
+    os.utime(config, ns=(1_000_000_000, 1_000_000_000))  # the same tick
+
+    assert sorted(bom.load_colours(library)) == [1, 4, 272]
+
+    # control: untouched since, so the next load is a cache hit
+    misses = bom._colours_cached.cache_info().misses
+    assert sorted(bom.load_colours(library)) == [1, 4, 272]
+    assert bom._colours_cached.cache_info().misses == misses

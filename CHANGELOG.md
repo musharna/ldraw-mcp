@@ -25,6 +25,12 @@
   a result changed every later colour lookup and bill of materials in the
   process. The MCP tools were not affected (their results are serialised and
   never edited).
+- **A rewritten LDConfig.ldr is read again even if its mtime did not move.**
+  The parsed colour table was cached on the file's mtime alone, so on a
+  filesystem that keeps mtimes to the second, an LDConfig.ldr rewritten within
+  that second kept its old colours until the server restarted or the file was
+  touched again. The cache now keys on mtime and size, as the part-header
+  cache already did.
 - **`bom.bill_of_materials` names its own keywords when it refuses a call.**
   Called from Python with neither or both of `path` and `text`, it said "give
   exactly one of `path` and `ldr`", but `ldr` is the MCP tool's argument and

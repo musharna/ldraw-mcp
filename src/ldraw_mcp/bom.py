@@ -417,7 +417,7 @@ def parse_ldconfig(text: str) -> dict[int, dict]:
 
 
 @lru_cache(maxsize=4)
-def _colours_cached(config_path: str, mtime_ns: int) -> dict[int, dict]:
+def _colours_cached(config_path: str, mtime_ns: int, size: int) -> dict[int, dict]:
     return parse_ldconfig(Path(config_path).read_text(encoding="utf-8-sig"))
 
 
@@ -427,7 +427,11 @@ def load_colours(library: Path) -> dict[int, dict]:
         raise LDrawLibraryError(
             f"no LDConfig.ldr in the LDraw library at {library}; run `ldraw-mcp-setup`"
         )
-    cached = _colours_cached(str(config), config.stat().st_mtime_ns)
+    # (mtime, size), like the part-header cache below: a filesystem that keeps
+    # mtimes to the second gives a file rewritten within that second its old
+    # mtime, and on mtime alone the old table was served until the next tick.
+    info = config.stat()
+    cached = _colours_cached(str(config), info.st_mtime_ns, info.st_size)
     # A copy per call: the cached table is shared by every later call in the
     # process, and lookup_colour hands its entries to the caller. The values
     # are str, int or None, so copying each entry's dict copies all of it.

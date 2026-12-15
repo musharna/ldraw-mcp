@@ -453,22 +453,34 @@ def _header_description(part_file: Path) -> str:
     return first[1:].strip() if first.startswith("0") else first
 
 
+# The library folders a model's reference is drawn from, parts first. The
+# importer also looks in `p/` (blender_script.watch_file_lookups), so a model
+# that names a primitive (`stud.dat`, `48/4-4cyli.dat`) directly gets it drawn;
+# looking in `parts/` alone listed it as not in the library.
+_PART_FOLDERS = ("parts", "p")
+
+
 def part_description(library: Path, name: str) -> str | None:
-    """Description of `parts/<name>`, or None when the library has no such part."""
+    """Description of `parts/<name>`, else of `p/<name>`, or None when the
+    library has neither."""
     rel = normalise_name(name)
     if any(seg in ("", ".", "..") for seg in rel.split("/")):
         return None
-    candidate = library / "parts" / rel
-    try:
-        found = candidate.is_file()
-    except OSError as exc:
-        # is_file() answers False for a missing file but raises for a name the
-        # filesystem cannot hold (past NAME_MAX), which names no part either.
-        # Any other error is the library being unreadable, not the part absent.
-        if exc.errno != errno.ENAMETOOLONG:
-            raise
-        return None
-    return _header_description(candidate) if found else None
+    for folder in _PART_FOLDERS:
+        candidate = library / folder / rel
+        try:
+            found = candidate.is_file()
+        except OSError as exc:
+            # is_file() answers False for a missing file but raises for a name
+            # the filesystem cannot hold (past NAME_MAX), which names no part
+            # in any folder. Any other error is the library being unreadable,
+            # not the part absent.
+            if exc.errno != errno.ENAMETOOLONG:
+                raise
+            return None
+        if found:
+            return _header_description(candidate)
+    return None
 
 
 # --------------------------------------------------------------------------

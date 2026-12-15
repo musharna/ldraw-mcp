@@ -34,6 +34,11 @@
 - **`lookup_color` refuses a query of nothing but separators.** A blank query
   was refused, but `_`, `-` or ` - ` squashed to an empty name and matched
   every colour in LDConfig.ldr. It is now refused the same way, by name.
+- **`bill_of_materials` finds a primitive the model names directly.** A model
+  line naming a primitive such as `stud.dat` or `48/4-4cyli.dat` is drawn from
+  the library's `p/` folder, but the parts list looked only in `parts/`, so it
+  reported the primitive under `parts_not_in_library` with no description. It
+  now looks in `parts/` and then `p/`.
 - **`bom.bill_of_materials` names its own keywords when it refuses a call.**
   Called from Python with neither or both of `path` and `text`, it said "give
   exactly one of `path` and `ldr`", but `ldr` is the MCP tool's argument and

@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+- **`LDRAW_LIBRARY_PATH=~/lib` finds the library `ldraw-mcp-setup`
+  installed there.** The setup command expands a leading `~` in this
+  variable and installs into `$HOME/lib`, but the tools read it literally
+  and refused with "has no parts/ folder; run `ldraw-mcp-setup` to install
+  the library there". The tools now expand `~` the same way. A `~name` for
+  no such user is refused with `... which cannot be looked up (its ~ names
+  no home folder)`. `LDRAW_MCP_BLENDER` is still read literally.
+- **An `LDRAW_MCP_BLENDER` or `LDRAW_LIBRARY_PATH` the filesystem cannot
+  look up is refused by name.** A value with a path segment longer than the
+  filesystem allows raised a bare `[Errno 36] File name too long`, and
+  `check_renderer` failed as a whole instead of reporting that piece on its
+  line. It is now `<VAR> is set to '<value>', which cannot be looked up
+  (File name too long); ...`, and `check_renderer` shows it as `REFUSED:`
+  beside the other piece.
+- **`render_ldraw_file` renders a model whose relative path starts with
+  `-`.** The render script's argument parser read `-model.ldr` as an option
+  and Blender exited 2. The model and library are now passed to Blender as
+  absolute paths.
+- **A render is no longer lost to one undecodable byte in Blender's log.**
+  Output Blender printed outside the locale's encoding raised
+  `UnicodeDecodeError` after the views had rendered. Such bytes now read as
+  `�` (shown as `�` in an error's log tail).
+- **Called from Python, `render_ldraw` accepts every azimuth its check
+  accepts.** A `fractions.Fraction` azimuth passed the check, then reached
+  Blender as `1/3`, which the render script could not parse, and the render
+  failed. Each azimuth is now sent as a float.
+
 - **`bom.bill_of_materials` names its own keywords when it refuses a call.**
   Called from Python with neither or both of `path` and `text`, it said "give
   exactly one of `path` and `ldr`", but `ldr` is the MCP tool's argument and

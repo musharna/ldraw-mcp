@@ -239,10 +239,19 @@ def find_blender() -> str | None:
     """
     env = os.environ.get("LDRAW_MCP_BLENDER")
     if env:
-        if not Path(env).exists():
+        advice = "point it at the blender binary, or unset it to search PATH"
+        try:
+            exists = Path(env).exists()
+        except OSError as exc:
+            # exists() answers False only for the errnos pathlib ignores; a
+            # name past NAME_MAX raises ENAMETOOLONG on every Python here.
             raise LDrawRenderError(
-                f"LDRAW_MCP_BLENDER is set to {env!r}, which does not exist; "
-                "point it at the blender binary, or unset it to search PATH"
+                f"LDRAW_MCP_BLENDER is set to {env!r}, which cannot be looked up "
+                f"({exc.strerror or exc}); {advice}"
+            ) from exc
+        if not exists:
+            raise LDrawRenderError(
+                f"LDRAW_MCP_BLENDER is set to {env!r}, which does not exist; {advice}"
             )
         return env
     found = shutil.which("blender")
@@ -262,13 +271,34 @@ def ldraw_library_dir() -> Path | None:
     """
     env = os.environ.get("LDRAW_LIBRARY_PATH")
     if env:
-        if not (Path(env) / "parts").is_dir():
+        advice = (
+            "run `ldraw-mcp-setup` to install the library there, or point it "
+            "at an LDraw library"
+        )
+        try:
+            # `~` is expanded because ldraw-mcp-setup expands this same value
+            # and installs there; read literally, `~/lib` named a folder the
+            # setup never wrote to.
+            folder = Path(env).expanduser()
+            has_parts = (folder / "parts").is_dir()
+        except RuntimeError as exc:
+            # `~name` for no such user, or `~` with no home folder to give.
+            raise LDrawRenderError(
+                f"LDRAW_LIBRARY_PATH is set to {env!r}, which cannot be looked up "
+                f"(its ~ names no home folder); {advice}"
+            ) from exc
+        except OSError as exc:
+            # is_dir() raises for a name past NAME_MAX, as exists() does above.
+            raise LDrawRenderError(
+                f"LDRAW_LIBRARY_PATH is set to {env!r}, which cannot be looked up "
+                f"({exc.strerror or exc}); {advice}"
+            ) from exc
+        if not has_parts:
             raise LDrawRenderError(
                 f"LDRAW_LIBRARY_PATH is set to {env!r}, which has no parts/ folder; "
-                "run `ldraw-mcp-setup` to install the library there, or point it "
-                "at an LDraw library"
+                f"{advice}"
             )
-        return Path(env)
+        return folder
     for c in (Path.home() / ".ldraw", Path("/usr/share/ldraw")):
         if (c / "parts").is_dir():
             return c
@@ -344,21 +374,36 @@ def render_ldraw_report(
             "-P",
             str(BLENDER_SCRIPT),
             "--",
+            # Absolute, so a relative name starting with `-` is not read as an
+            # option by the script's argparse. absolute(), not abspath(): it
+            # keeps `..`, which the OS resolves through symlinks.
             "--ldr",
-            str(ldr_path),
+            str(Path(ldr_path).absolute()),
             "--out",
             prefix,
-            "--azimuths=" + ",".join(str(a) for a in azimuths),
+            # float() first: the script parses each azimuth with float(), and
+            # str() of an accepted Fraction is `1/3`, which float() refuses.
+            # check_render_request has already shown float() of each is finite.
+            "--azimuths=" + ",".join(str(float(a)) for a in azimuths),
             "--samples",
             str(samples),
             "--resolution",
             str(resolution),
             "--ldraw-dir",
-            str(library),
+            str(Path(library).absolute()),
         ]
         try:
+            # errors="replace": the output is read for the report line (JSON,
+            # ASCII) and a tail for the error message. One byte that is not in
+            # the locale's encoding raised UnicodeDecodeError here and threw
+            # away a render that had finished.
             proc = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=timeout, check=False
+                cmd,
+                capture_output=True,
+                text=True,
+                errors="replace",
+                timeout=timeout,
+                check=False,
             )
         except subprocess.TimeoutExpired:
             raise LDrawRenderError(f"blender render timed out after {timeout}s")

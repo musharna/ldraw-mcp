@@ -558,6 +558,11 @@ def test_the_lookup_hook_does_work_linear_in_the_names_looked_up(
     _COMPARED[0] = 0
 
     answers = [fake.FileSystem.locate(n, "/lib/") for n in lookups]
+    # Read before any assertion below: comparing the counted lists with `==`
+    # calls `_CountingName.__eq__` too (in "refused" for every element, since
+    # each refusal message is a new object), which is the test's work, not
+    # the hook's.
+    hook_comparisons = _COMPARED[0]
 
     # Positive control first: every name is answered None and listed once, in
     # the order first looked up, under the list it belongs to.
@@ -568,7 +573,7 @@ def test_the_lookup_hook_does_work_linear_in_the_names_looked_up(
     else:
         assert refused == []
         assert missing == names
-    assert _COMPARED[0] <= len(lookups)
+    assert hook_comparisons <= len(lookups)
 
 
 # --------------------------------------------------------------------------

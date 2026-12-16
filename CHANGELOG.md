@@ -11,7 +11,8 @@
   install. A failed extraction now removes every file and folder that run
   created before it reports the failure; files that were already there are
   left in place. An addon install that ends without `__init__.py` is removed
-  the same way.
+  the same way, and so is an addons folder (`scripts/addons`) the failed run
+  made.
 - **One addons folder that cannot be written no longer stops the others.**
   `ldraw-mcp-setup` installs the addon into every Blender version's addons
   folder, but the first one the filesystem refused ended the loop, so later

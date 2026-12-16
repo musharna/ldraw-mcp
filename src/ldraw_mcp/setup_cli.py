@@ -228,8 +228,10 @@ def _find_addon_asset_url() -> str | None:
             break
     else:
         # fall back to the auto-generated source zip
+        # An empty URL is no URL, here as for an asset: the result is None
+        # or an https URL, never "".
         zipball = release.get("zipball_url")
-        url = zipball if isinstance(zipball, str) else None
+        url = zipball if zipball and isinstance(zipball, str) else None
     # the URL is data from the API response: enforce https rather than trust provenance
     if url and not url.startswith("https://"):
         _log(f"[addon] refusing non-https asset URL from the release API: {url!r}")
@@ -327,19 +329,27 @@ def install_importldraw_addon(addon_dirs: list[Path], force: bool = False) -> bo
                 plan = [(member, _contained(dest, rel)) for member, rel in rels]
                 # A folder the filesystem refuses (not writable, a component
                 # that is a file, a symlink loop) fails on its own: the
-                # folders after it still get the addon.
+                # folders after it still get the addon. Whatever the run made
+                # for this folder, the addons folder itself included, is
+                # removed unless the package ends up in place.
+                made: list[Path] = []
+                installed = False
                 try:
-                    addon_dir.mkdir(parents=True, exist_ok=True)
+                    _make_dirs(addon_dir, made)
                     _log(f"[addon] installing into {dest}")
-                    created = _extract(zf, plan)
+                    made += _extract(zf, plan)
+                    installed = (dest / "__init__.py").exists()
+                    if not installed:
+                        _log(
+                            f"[addon] WARNING: {dest}/__init__.py missing after install"
+                        )
+                        ok = False
                 except OSError as exc:
                     _log(f"[addon] could not install into {dest}: {exc}")
                     ok = False
-                    continue
-                if not (dest / "__init__.py").exists():
-                    _log(f"[addon] WARNING: {dest}/__init__.py missing after install")
-                    _undo(created)
-                    ok = False
+                finally:
+                    if not installed:
+                        _undo(made)
     # The filesystem refusing a member (#41) is caught per folder above; an
     # OSError that reaches here came from reading the archive itself.
     except (zipfile.BadZipFile, ValueError, OSError) as exc:

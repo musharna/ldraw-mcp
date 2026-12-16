@@ -262,8 +262,17 @@ def test_a_malformed_asset_is_passed_over_for_the_next_zip(monkeypatch, bad_asse
         {"assets": None},
         {"assets": "a.zip"},
         {"assets": [], "zipball_url": 5},
+        {"assets": [], "zipball_url": ""},
     ],
-    ids=["list", "string", "null", "null-assets", "string-assets", "int-zipball"],
+    ids=[
+        "list",
+        "string",
+        "null",
+        "null-assets",
+        "string-assets",
+        "int-zipball",
+        "empty-zipball",
+    ],
 )
 def test_a_release_of_the_wrong_shape_has_nothing_to_download(
     monkeypatch, tmp_path, capsys, release
@@ -399,3 +408,30 @@ def test_running_the_module_runs_main(monkeypatch, capsys):
     with pytest.raises(SystemExit) as exc:
         runpy.run_module("ldraw_mcp.setup_cli", run_name="__main__")
     assert exc.value.code == 2
+
+
+def test_a_failed_addon_install_removes_the_addons_folders_it_made(
+    monkeypatch, tmp_path, capsys
+):
+    """Review #120 (Nit): the addons folder (`scripts/addons` of a Blender that
+    was launched once) was made outside the undo, so a refused install left
+    those empty folders behind. Now the run removes every folder it made, and
+    keeps one that was there before it."""
+    version = tmp_path / "4.2"
+    version.mkdir()
+    addons = version / "scripts" / "addons"
+    _serve(monkeypatch, _zip([*ADDON, ("ImportLDraw/" + TOO_LONG + ".py", "x")]))
+    assert setup_cli.install_importldraw_addon([addons]) is False
+    assert _tree(tmp_path) == {"4.2"}
+
+    # An addons folder that existed before the run is kept, with its contents.
+    addons.mkdir(parents=True)
+    (addons / "node_wrangler.py").write_text("# another addon\n")
+    assert setup_cli.install_importldraw_addon([addons]) is False
+    assert _tree(addons) == {"node_wrangler.py"}
+
+    # Positive control: the same folders, a good archive, a full install.
+    capsys.readouterr()
+    _serve(monkeypatch, _zip(ADDON))
+    assert setup_cli.install_importldraw_addon([addons]) is True
+    assert (addons / "io_scene_importldraw" / "__init__.py").is_file()

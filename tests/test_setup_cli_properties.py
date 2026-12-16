@@ -134,10 +134,11 @@ def test_a_library_install_is_all_or_nothing(members, preexisting):
 @example([("__init__.py", b"x"), ("__init__.py/x", b"y")])
 def test_an_addon_install_is_all_or_nothing_in_each_folder(members):
     """The package folder exists after the run only if the run returned True
-    and it holds `__init__.py`; a failed run leaves the addons folder as
-    empty as it found it, so the next run does not skip."""
+    and it holds `__init__.py`; a failed run leaves nothing it created, not
+    even the addons folder (here two levels that did not exist), so the next
+    run does not skip."""
     with tempfile.TemporaryDirectory() as td:
-        addons = Path(td) / "addons"
+        addons = Path(td) / "scripts" / "addons"
         archive = {"pkg/" + name: data.decode("latin-1") for name, data in members}
         release = {
             "assets": [{"name": "a.zip", "browser_download_url": "https://x/a.zip"}]
@@ -152,9 +153,7 @@ def test_an_addon_install_is_all_or_nothing_in_each_folder(members):
         if ok:
             assert (package / "__init__.py").is_file()
         else:
-            assert not package.exists()
-            if addons.exists():
-                assert _snapshot(addons) == {}
+            assert _snapshot(Path(td)) == {}
         assert not (Path(td) / "escape").exists()
 
 
@@ -246,6 +245,8 @@ _RELEASE = st.one_of(
 
 @fuzz(300)
 @given(_RELEASE)
+@example({"assets": [], "zipball_url": ""})
+@example({"assets": [{"name": "a.zip", "browser_download_url": ""}]})
 def test_the_asset_url_is_none_or_https_and_never_a_crash(release):
     body = json.dumps(release).encode()
     with _serve(lambda url: body), contextlib.redirect_stdout(io.StringIO()):

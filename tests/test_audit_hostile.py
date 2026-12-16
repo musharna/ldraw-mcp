@@ -422,12 +422,18 @@ def test_a_path_with_a_nul_byte_or_past_name_max_is_refused_by_name(
     assert refused.is_error
     assert _text(refused) == _refusal(tool, f"no such LDraw file: {nul}")
 
+    # Python 3.11-3.13's Path.exists() raises ENAMETOOLONG, which the server
+    # words as an unusable path; 3.14's returns False for any OSError, so the
+    # same name is "no such LDraw file". Either is a refusal naming the path;
+    # the masked `Error executing tool <name>` is what neither may become.
     long = "x" * 5000
     refused = _call(tool, {"path": long})
     assert refused.is_error
-    assert _text(refused) == _refusal(
-        tool, f"unusable LDraw path {long[:200]!r}: File name too long"
-    )
+    if sys.version_info >= (3, 14):
+        expected = f"no such LDraw file: {long}"
+    else:
+        expected = f"unusable LDraw path {long[:200]!r}: File name too long"
+    assert _text(refused) == _refusal(tool, expected)
 
     # Positive control: a real model is read (the BOM), or gets as far as the
     # render budget check (the render, which then refuses only the budget).
@@ -615,14 +621,19 @@ def test_unicode_names_match_case_insensitively(tmp_path, no_library):
 
 # ---------------------------------------------- MCP tools: render arguments
 
+_NOT_A_NUMBER = (
+    "azimuth {} is not a number of degrees; give azimuths as comma-separated "
+    "degrees, e.g. '-60,120'"
+)
+
 
 @pytest.mark.parametrize(
     ("azimuths", "message"),
     [
-        ("", "could not convert string to float: ''"),
-        ("1,,2", "could not convert string to float: ''"),
-        ("0x10", "could not convert string to float: '0x10'"),
-        ("-60;120", "could not convert string to float: '-60;120'"),
+        ("", _NOT_A_NUMBER.format("''")),
+        ("1,,2", _NOT_A_NUMBER.format("''")),
+        ("0x10", _NOT_A_NUMBER.format("'0x10'")),
+        ("-60;120", _NOT_A_NUMBER.format("'-60;120'")),
         ("nan", "azimuth nan is not a finite number of degrees"),
         ("1e999", "azimuth inf is not a finite number of degrees"),
         ("-inf", "azimuth -inf is not a finite number of degrees"),

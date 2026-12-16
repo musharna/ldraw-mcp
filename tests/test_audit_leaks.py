@@ -25,7 +25,6 @@ import errno
 import gc
 import io
 import json
-import locale
 import os
 import signal
 import sys
@@ -364,14 +363,18 @@ def test_a_render_past_its_timeout_stops_a_blender_run_through_a_launcher(
     blender, model, tmproot, tmp_path, monkeypatch
 ):
     # Control: Blender run directly is killed on timeout.
+    # The test's own kill runs only after the check, so the check sees what
+    # the timeout path did, not what the cleanup did.
     outcome, _, _, pid = _timed_out_render(blender, model, tmp_path, 3)
-    _kill_if_running(pid)
-    _require(
-        outcome
-        == ("raised", render.LDrawRenderError, "blender render timed out after 3s"),
-        f"a hanging render times out, got {outcome}",
-    )
-    _require(not _still_running(pid), "a Blender run directly is killed on timeout")
+    try:
+        _require(
+            outcome
+            == ("raised", render.LDrawRenderError, "blender render timed out after 3s"),
+            f"a hanging render times out, got {outcome}",
+        )
+        _require(not _still_running(pid), "a Blender run directly is killed on timeout")
+    finally:
+        _kill_if_running(pid)
 
     # The same Blender behind a launcher that runs it as a child, the way a
     # shell wrapper, a version switcher or a sandbox launcher does. The line
@@ -500,7 +503,7 @@ def test_render_ldraw_text_that_cannot_be_written_removes_its_temp_dir(
 
     lone = "\ud800" + BRICK  # a lone surrogate encodes in no codec
     try:
-        lone.encode(locale.getpreferredencoding(False))
+        lone.encode("utf-8")  # what render_ldraw_text writes the model as
     except UnicodeEncodeError as exc:
         reason = str(exc)
     outcome, warned, fds = _watched(lambda: server.render_ldraw_text(lone, "0"))
@@ -556,7 +559,9 @@ def _zip(members: dict[str, bytes], corrupt: bytes | None = None) -> bytes:
             zf.writestr(name, data)
     data = buf.getvalue()
     if corrupt is not None:
-        assert data.count(corrupt) == 1
+        # _require, not assert: the strict xfails that call this admit
+        # AssertionError, and a marker that is not unique is a broken fixture.
+        _require(data.count(corrupt) == 1, f"{corrupt!r} occurs once in the zip")
         data = data.replace(corrupt, b"X" * len(corrupt))
     return data
 

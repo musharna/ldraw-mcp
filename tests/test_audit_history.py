@@ -633,44 +633,61 @@ def test_check_renderer_reports_a_wrong_override_on_its_own_line(
     ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="check_renderer raises ENAMETOOLONG for an override past NAME_MAX "
-    "instead of reporting it on its line",
-)
+def _what_the_lookup_raises(lookup) -> str:
+    """The refusal `lookup` raises here. Python decides its type: on 3.11-3.13
+    pathlib's exists()/is_dir() raise OSError ENAMETOOLONG for a segment past
+    NAME_MAX; from 3.14 they answer False and the lookup's own LDrawRenderError
+    is raised. Either way it must be raised, and it is what check_renderer
+    prints."""
+    try:
+        lookup()
+    except (render.LDrawRenderError, OSError) as exc:
+        return str(exc)
+    raise AssertionError(f"{lookup.__name__} accepted an override that names nothing")
+
+
 @pytest.mark.parametrize("variable", ["LDRAW_MCP_BLENDER", "LDRAW_LIBRARY_PATH"])
 def test_an_override_too_long_for_the_filesystem_is_reported_not_raised(
     world, tmp_path, monkeypatch, variable
 ):
-    """Found in this audit. find_blender's `Path(env).exists()` and
-    ldraw_library_dir's `(Path(env) / "parts").is_dir()` raise OSError
-    ENAMETOOLONG for a segment past NAME_MAX (pathlib ignores only ENOENT,
-    ENOTDIR, EBADF, ELOOP), which is not the LDrawRenderError check_renderer
-    reports on its line: the whole tool fails with `[Errno 36] File name too
-    long` and the other piece is never shown - the class of 2026-12-14's
-    check_renderer and NAME_MAX lessons together."""
-    piece = {"LDRAW_MCP_BLENDER": "blender", "LDRAW_LIBRARY_PATH": "ldraw library"}
-    other = {
-        "LDRAW_MCP_BLENDER": f"ldraw library: {LIBRARY}",
-        "LDRAW_LIBRARY_PATH": f"blender: {world['blender']}",
+    """Found by this audit, fixed on main since (server.check_renderer now
+    catches OSError from its lookups). On Python 3.11-3.13, find_blender's
+    `Path(env).exists()` and ldraw_library_dir's `(Path(env) / "parts").is_dir()`
+    raise OSError ENAMETOOLONG for a segment past NAME_MAX, which check_renderer
+    caught only as LDrawRenderError: the whole tool failed with `[Errno 36]
+    File name too long` and the other piece was never shown. Seen to fail on
+    the code before the fix on 3.11-3.13; 3.14's pathlib never raised it."""
+    lookup = {
+        "LDRAW_MCP_BLENDER": render.find_blender,
+        "LDRAW_LIBRARY_PATH": render.ldraw_library_dir,
     }[variable]
 
-    # Positive control first: a short override that names nothing is a line.
-    monkeypatch.setenv(variable, str(tmp_path / "nowhere"))
-    short = _call("check_renderer", {})
-    assert short.is_error is False
-    assert other in _texts(short)[0].splitlines()
+    def report(blender, library):
+        return [f"blender: {blender}\nldraw library: {library}\navailable: False"]
 
-    monkeypatch.setenv(variable, str(tmp_path / TOO_LONG))
-    result = _call("check_renderer", {})
-    assert result.is_error is False, _texts(result)
-    lines = _texts(result)[0].splitlines()
-    assert lines[0 if piece[variable] == "blender" else 1].startswith(
-        f"{piece[variable]}: REFUSED: {variable} is set to "
+    # Positive control: a short override that names nothing is a line, with
+    # the other piece still found.
+    monkeypatch.setenv(variable, str(tmp_path / "nowhere"))
+    refusal = "REFUSED: " + _what_the_lookup_raises(lookup)
+    short = _call("check_renderer", {})
+    assert (short.is_error, _texts(short)) == (
+        False,
+        report(refusal, LIBRARY)
+        if variable == "LDRAW_MCP_BLENDER"
+        else report(world["blender"], refusal),
     )
-    assert other in lines
-    assert lines[2] == "available: False"
+
+    too_long = str(tmp_path / TOO_LONG)
+    monkeypatch.setenv(variable, too_long)
+    refusal = "REFUSED: " + _what_the_lookup_raises(lookup)
+    assert too_long in refusal  # the line names the override it refuses
+    result = _call("check_renderer", {})
+    assert (result.is_error, _texts(result)) == (
+        False,
+        report(refusal, LIBRARY)
+        if variable == "LDRAW_MCP_BLENDER"
+        else report(world["blender"], refusal),
+    )
 
 
 # ========================================================== the parts list

@@ -97,10 +97,12 @@ def _surfaces_refusals(tool):
 @_surfaces_refusals
 def check_renderer() -> str:
     """Report whether the LDraw rendering stack is available and why not."""
-    # A lookup refuses an override that names nothing (LDrawRenderError). Here
-    # that refusal IS the diagnosis, so it is reported on its piece's line
-    # rather than raised: raising showed only the first broken piece, and
-    # hid whether the other was found.
+    # A lookup refuses an override that names nothing (LDrawRenderError), and
+    # on Python 3.11-3.13 the filesystem refuses one it cannot look at
+    # (OSError: a name past NAME_MAX, a folder it may not enter). Here that
+    # refusal IS the diagnosis, so it is reported on its piece's line rather
+    # than raised: raising showed only the first broken piece, and hid whether
+    # the other was found.
     refused = False
     found = {}
     for piece, lookup in (
@@ -109,7 +111,7 @@ def check_renderer() -> str:
     ):
         try:
             found[piece] = lookup()
-        except ldraw_render.LDrawRenderError as exc:
+        except (ldraw_render.LDrawRenderError, OSError) as exc:
             found[piece], refused = f"REFUSED: {exc}", True
     lines = [
         f"blender: {found['blender'] or 'NOT FOUND (install Blender or set LDRAW_MCP_BLENDER)'}",
@@ -150,11 +152,27 @@ def _missing_files_warning(missing: tuple[str, ...]) -> str:
     )
 
 
+def _parse_azimuths(azimuths: str) -> list[float]:
+    """Each comma-separated azimuth as a float, or a ValueError naming the one
+    that is not a number. float()'s own message (`could not convert string to
+    float: ''`) named neither the argument nor what it should hold."""
+    parsed = []
+    for text in azimuths.split(","):
+        try:
+            parsed.append(float(text))
+        except ValueError:
+            raise ValueError(
+                f"azimuth {text[:200]!r} is not a number of degrees; give "
+                "azimuths as comma-separated degrees, e.g. '-60,120'"
+            ) from None
+    return parsed
+
+
 def _render(ldr_path: str, azimuths: str, resolution: int, samples: int) -> Rendered:
     """The image alone when every referenced file was found; otherwise the
     image and a warning naming the files the importer dropped. A partial
     picture is still returned: it is the model as far as the library has it."""
-    azims = [float(a) for a in azimuths.split(",")]
+    azims = _parse_azimuths(azimuths)
     with tempfile.TemporaryDirectory() as td:
         out = str(Path(td) / "render.png")
         result = ldraw_render.render_ldraw_report(
@@ -202,9 +220,12 @@ def render_ldraw_text(
     # The directory owns the file from before it exists, so a write that
     # fails (a lone surrogate cannot be encoded) removes it too. A file made
     # first and cleaned up in a later `finally` leaked in exactly that case.
+    # UTF-8, not the locale's encoding: every reader of a model here
+    # (bom._read_model, run by Blender's reference rule too) reads UTF-8, and
+    # a non-UTF-8 locale refused any model with a non-ASCII character.
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td) / "model.ldr"
-        tmp.write_text(ldr)
+        tmp.write_text(ldr, encoding="utf-8")
         return _render(str(tmp), azimuths, resolution, samples)
 
 

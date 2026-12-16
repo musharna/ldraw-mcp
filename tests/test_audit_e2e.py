@@ -124,7 +124,7 @@ if control["refused"]:
 
 from PIL import Image
 
-for i, _ in enumerate(args.azimuths.split(",")):
+for i, _ in enumerate(args.azimuths):  # parse_args reads them as degrees
     im = Image.new("RGB", (args.resolution, args.resolution), (255, 255, 255))
     if i not in control["blank"]:
         colour = tuple(control["colours"][i % len(control["colours"])])

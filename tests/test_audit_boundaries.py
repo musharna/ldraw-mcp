@@ -176,14 +176,18 @@ def test_azimuth_edges_reach_blender_as_text_it_parses_and_one_past_is_refused(
 
 
 def test_an_empty_or_trailing_azimuth_is_refused_before_blender(spied_blender):
-    for azimuths in ("", "0,", ",", " "):
+    # The first entry that is not a number is named; "0," and "," name the
+    # empty one, " " names itself.
+    for azimuths, named in (("", ""), ("0,", ""), (",", ""), (" ", " ")):
         refused = _call(
             "render_ldraw_text",
             {"ldr": BRICK, "azimuths": azimuths, "resolution": 32, "samples": 1},
         )
         assert refused.is_error, azimuths
-        assert _text(refused).startswith(
-            _refusal("render_ldraw_text", "could not convert string to float: ")
+        assert _text(refused) == _refusal(
+            "render_ldraw_text",
+            f"azimuth {named!r} is not a number of degrees; give azimuths as "
+            "comma-separated degrees, e.g. '-60,120'",
         ), azimuths
     assert spied_blender == []
 
@@ -200,7 +204,7 @@ def test_an_empty_or_trailing_azimuth_is_refused_before_blender(spied_blender):
 def _views_blender_script_renders(monkeypatch, tmp_path, cmd):
     """Run the real blender_script.main, in-process against the fake Blender,
     on the argument list render.py built; the number of views it rendered, or
-    the error it raised."""
+    the error it raised (an argv it refuses exits 2)."""
     fake = blender_fake.FakeBlender(
         monkeypatch,
         meshes=[blender_fake.obj("MESH", blender_fake.Matrix())],
@@ -214,17 +218,11 @@ def _views_blender_script_renders(monkeypatch, tmp_path, cmd):
     monkeypatch.setattr(sys, "argv", ["blender", *cmd[1:]])
     try:
         script.main()
-    except ValueError as exc:
+    except (ValueError, SystemExit) as exc:
         return exc
     return sum(1 for entry in fake.journal if entry[0] == "render")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=Bug,
-    reason="render.check_render_request accepts a Fraction azimuth, but render.py "
-    "sends str(Fraction(1, 2)) == '1/2' and Blender's float() cannot parse it",
-)
 def test_every_azimuth_check_render_request_accepts_is_one_blender_can_read(
     spied_blender, monkeypatch, tmp_path
 ):

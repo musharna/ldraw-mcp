@@ -113,6 +113,15 @@ def _tree(root: Path) -> dict:
     return tree
 
 
+def _holds(root: Path, expected: dict) -> dict:
+    """The part of `_tree(root)` that `expected` names, to compare with it.
+
+    For the xfails: a fix may leave files of its own beside the install (a
+    completion marker, say), and the test must still pass on that fix.
+    """
+    return {k: v for k, v in _tree(root).items() if k in expected}
+
+
 class _Body:
     """A response whose body read raises `error` part-way, as a reset socket does."""
 
@@ -283,16 +292,12 @@ def test_a_library_install_killed_mid_extraction_is_finished_by_the_next_run(
     net = _Net(monkeypatch, _zip(LIBRARY_ZIP), _zip(LIBRARY_ZIP))
     _kill_when_writing(monkeypatch, "stud.dat")
 
-    with pytest.raises(_Killed):
+    with pytest.raises(_Killed) as killed:
         setup_cli.install_ldraw_library(lib)
-    # The kill happened where intended: parts/ is in, p/stud.dat is not.
-    assert _tree(lib) == {
-        "LDConfig.ldr": LIBRARY_TREE["LDConfig.ldr"],
-        "p/": None,
-        "parts/": None,
-        "parts/3001.dat": b"0 Brick  2 x  4\n",
-        "parts/3003.dat": b"0 Brick  2 x  2\n",
-    }
+    # The kill happened where intended: opening the last member, after
+    # parts/ and both bricks. What it left on disk is the fix's business (an
+    # atomic install leaves nothing), so it is not pinned here.
+    assert killed.value.args == ("stud.dat",)
     capsys.readouterr()
 
     # The user runs setup again, nothing in the way this time.
@@ -302,7 +307,7 @@ def test_a_library_install_killed_mid_extraction_is_finished_by_the_next_run(
     # Fails here: the rerun prints "library already present ... skipping",
     # fetches nothing and leaves p/stud.dat missing for good.
     assert net.urls == [LIBRARY_URL]
-    assert _tree(lib) == LIBRARY_TREE
+    assert _holds(lib, LIBRARY_TREE) == LIBRARY_TREE
 
 
 @pytest.mark.xfail(
@@ -329,7 +334,6 @@ def test_a_library_refused_part_way_is_not_reported_present_by_the_next_run(
         f"[Errno {errno.ENAMETOOLONG}] File name too long: {target!r}\n"
         + LIBRARY_MANUAL_STEP.format(lib=lib)
     )
-    assert (lib / "parts" / "3001.dat").read_bytes() == b"0 Brick  2 x  4\n"
 
     # Same archive, same filesystem: the second run must fail the same way.
     # Fails here: it returns True and prints "library already present".
@@ -456,12 +460,10 @@ def test_an_addon_install_killed_mid_copy_is_finished_by_the_next_run(
     _Net(monkeypatch, _zip(ADDON_ZIP))
     _kill_when_writing(monkeypatch, "importldraw.py")
 
-    with pytest.raises(_Killed):
+    with pytest.raises(_Killed) as killed:
         setup_cli.install_importldraw_addon([addons])
-    assert _tree(addons) == {
-        "io_scene_importldraw/": None,
-        "io_scene_importldraw/__init__.py": b"bl_info = {}\n",
-    }
+    # Killed opening the second file, after __init__.py was written.
+    assert killed.value.args == ("importldraw.py",)
     capsys.readouterr()
 
     monkeypatch.undo()
@@ -470,7 +472,7 @@ def test_an_addon_install_killed_mid_copy_is_finished_by_the_next_run(
     # Fails here: "io_scene_importldraw already installed ... skipping", no
     # fetch, and Blender is left with an addon missing its operator and loader.
     assert net.urls == [API, ASSET]
-    assert _tree(addons) == ADDON_TREE
+    assert _holds(addons, ADDON_TREE) == ADDON_TREE
 
 
 @pytest.mark.xfail(
@@ -482,10 +484,12 @@ def test_an_addons_dir_that_failed_is_installed_by_the_next_run(
     monkeypatch, tmp_path, capsys
 ):
     good = tmp_path / "4.1" / "scripts" / "addons"
-    # 4.2's config folder is, for now, a file: its addons dir cannot be made.
-    blocked = tmp_path / "4.2"
-    blocked.write_text("not a folder\n")
-    later = blocked / "scripts" / "addons"
+    # 4.2's addons dir is, for now, a stray file: install's one mkdir of it
+    # (exist_ok, parents already there) is a single os.mkdir that fails with
+    # EEXIST on this exact path, on every POSIX system and on Windows alike.
+    later = tmp_path / "4.2" / "scripts" / "addons"
+    later.parent.mkdir(parents=True)
+    later.write_text("not a folder\n")
     net = _Net(monkeypatch, _zip(ADDON_ZIP), _zip(ADDON_ZIP))
 
     assert setup_cli.install_importldraw_addon([good, later]) is False
@@ -494,19 +498,19 @@ def test_an_addons_dir_that_failed_is_installed_by_the_next_run(
         + DOWNLOADING
         + f"[addon] installing into {good / 'io_scene_importldraw'}\n"
         + "[addon] refusing the downloaded archive: "
-        + f"[Errno {errno.ENOTDIR}] Not a directory: {str(later)!r}\n"
+        + f"[Errno {errno.EEXIST}] File exists: {str(later)!r}\n"
         + ADDON_MANUAL_STEP
     )
-    assert _tree(good) == ADDON_TREE
+    assert _holds(good, ADDON_TREE) == ADDON_TREE
 
     # The user clears the way and runs setup again, as the message said to.
-    blocked.unlink()
+    later.unlink()
     assert setup_cli.install_importldraw_addon([good, later]) is True
     # Fails here: "already installed in: <4.1> — skipping", and 4.2 is never
     # given the addon while setup prints "Setup complete".
     assert net.urls == [API, ASSET, API, ASSET]
-    assert _tree(later) == ADDON_TREE
-    assert _tree(good) == ADDON_TREE
+    assert _holds(later, ADDON_TREE) == ADDON_TREE
+    assert _holds(good, ADDON_TREE) == ADDON_TREE
 
 
 # --------------------------------------------------------------------------

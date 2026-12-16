@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- **`check_renderer` reports an override the filesystem rejects on its own
+  line.** On Python 3.11-3.13 an `LDRAW_MCP_BLENDER` or `LDRAW_LIBRARY_PATH`
+  that the filesystem cannot look at (a name longer than it allows, a folder
+  it may not enter) made the whole report fail with `[Errno 36] File name too
+  long` or `[Errno 13] Permission denied`, so it named one piece and hid
+  whether the other was found. That piece's line now reads `REFUSED: <the
+  error>`, the other piece is still looked up and shown, and `available` is
+  `False`.
+- **`render_ldraw_text` renders a model with non-ASCII text on a host whose
+  locale is not UTF-8.** The inline model was written to its temporary file
+  in the locale's encoding, so under such a locale (and on Windows, whose
+  default is the ANSI code page) a name such as `0 Name: café` was refused
+  with `'ascii' codec can't encode character` before Blender started, or
+  written in bytes the package's UTF-8 model reader could not read, while
+  `bill_of_materials` counted the same text. It is now written as UTF-8.
+- **The render tools name an azimuth that is not a number.** An empty
+  `azimuths`, a doubled or trailing comma, or a word in the list was refused
+  with Python's own `could not convert string to float: ''`, which named
+  neither the argument nor what it should hold. The refusal now reads
+  `azimuth '' is not a number of degrees; give azimuths as comma-separated
+  degrees, e.g. '-60,120'`. What is accepted is unchanged.
 - **`bom.bill_of_materials` names its own keywords when it refuses a call.**
   Called from Python with neither or both of `path` and `text`, it said "give
   exactly one of `path` and `ldr`", but `ldr` is the MCP tool's argument and

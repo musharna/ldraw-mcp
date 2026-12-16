@@ -544,16 +544,15 @@ def test_check_renderer_names_the_disable_switch_when_it_is_the_reason(
     assert "LDRAW_MCP_DISABLE" in report, report
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="an override whose name is too long (ENAMETOOLONG) makes the lookup raise "
-    "OSError, which check_renderer does not catch: the whole report is lost",
-)
 @pytest.mark.parametrize("variable", ["LDRAW_MCP_BLENDER", "LDRAW_LIBRARY_PATH"])
 def test_an_override_the_filesystem_rejects_is_reported_on_its_line(
     world, monkeypatch, tmp_path, variable
 ):
+    """A name past NAME_MAX. On Python 3.11-3.13 `exists()`/`is_dir()` raise
+    OSError (ENAMETOOLONG), which check_renderer let escape and the whole
+    report was lost (fixed in #122); on 3.14 they return False and the lookup
+    refuses the override. Either way the piece's own line is the refusal,
+    naming the value, and the other piece is still reported."""
     blender = _stand_in(world["path_bin"])
     monkeypatch.setenv("LDRAW_MCP_BLENDER", str(blender))
     monkeypatch.setenv("LDRAW_LIBRARY_PATH", str(FIXTURE_LIBRARY))
@@ -571,14 +570,17 @@ def test_an_override_the_filesystem_rejects_is_reported_on_its_line(
         ]
     )
 
-    monkeypatch.setenv(variable, str(tmp_path / ("x" * 300)))  # NAME_MAX is 255
+    too_long = str(tmp_path / ("x" * 300))  # NAME_MAX is 255
+    monkeypatch.setenv(variable, too_long)
     result = _call("check_renderer", {})
     assert not result.is_error, _text(result)
     got = _text(result).split("\n")
     index, label, _ = pieces[variable]
     (other_index, _, other_line) = next(v for k, v in pieces.items() if k != variable)
+    assert len(got) == 3
     assert got[other_index] == other_line
-    assert got[index].startswith(f"{label}: REFUSED: {variable} is set to ")
+    assert got[index].startswith(f"{label}: REFUSED: ")
+    assert too_long in got[index]
     assert got[2] == "available: False"
 
 

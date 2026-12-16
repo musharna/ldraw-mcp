@@ -131,11 +131,6 @@ def _pixel(png_bytes, xy):
 # --------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="install_ldraw_library treats parts/ existing as a finished install: "
-    "a run interrupted mid-extraction is skipped as 'already present' on retry",
-)
 def test_a_library_install_interrupted_mid_extraction_is_completed_by_the_retry(
     monkeypatch, tmp_path, capsys
 ):
@@ -189,11 +184,6 @@ ADDON_TREE = {
 }
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="install_importldraw_addon treats io_scene_importldraw/ existing as "
-    "installed: a run interrupted before __init__.py is skipped on retry",
-)
 def test_an_addon_install_interrupted_before_init_py_is_completed_by_the_retry(
     monkeypatch, tmp_path, capsys
 ):

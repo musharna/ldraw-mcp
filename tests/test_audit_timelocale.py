@@ -364,12 +364,6 @@ def test_a_sub_model_file_with_a_non_ascii_name_is_expanded_in_any_locale(tmp_pa
 
 
 @posix_only
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="setup_cli._log prints U+2014 (em dash); on a cp932 or ASCII stdout "
-    "ldraw-mcp-setup dies with UnicodeEncodeError before the addon step",
-)
 def test_setup_reports_an_installed_library_on_a_non_utf8_stdout(tmp_path):
     library = tmp_path / "ldraw"
     (library / "parts").mkdir(parents=True)

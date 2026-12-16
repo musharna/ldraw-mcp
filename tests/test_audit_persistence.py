@@ -164,13 +164,6 @@ def _installed_tree(members):
     return dict(sorted(tree.items()))
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=StillBroken,
-    reason="setup_cli.install_ldraw_library: an extraction that failed part-way "
-    "leaves parts/, so the next run skips it as 'already present' and the "
-    "truncated library is used from then on",
-)
 def test_a_library_install_that_failed_part_way_is_not_taken_as_installed(
     monkeypatch, tmp_path, capsys
 ):
@@ -301,13 +294,6 @@ def test_a_blender_version_added_after_the_first_setup_gets_the_addon(
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=StillBroken,
-    reason="setup_cli.install_importldraw_addon: an extraction that failed "
-    "part-way leaves io_scene_importldraw/, so the next run skips it as "
-    "'already installed' and Blender keeps a broken add-on",
-)
 def test_an_addon_install_that_failed_part_way_is_not_taken_as_installed(
     monkeypatch, tmp_path, capsys
 ):

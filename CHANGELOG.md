@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- **The render tools follow a library that lies inside the model's folder.**
+  A model in your home folder with the library at `~/.ldraw` had every part
+  the importer found in the library checked as if it were a file beside the
+  model. Where `~/.ldraw` is a link to the library's real folder, every part
+  "resolved outside the model's directory" and the model was refused; with
+  unofficial parts read from a zipped `ldrawunf.zip`, the render failed with
+  a Blender traceback (`Not a directory`). Library files are not checked,
+  wherever the library is. A file beside the model that links out of its
+  folder is still refused, and a model saved inside the library is checked
+  as before. `bill_of_materials` already listed these models.
+- **`render.render_ldraw` renders the azimuths it accepts, and the render
+  script reads them before it imports anything.** Any real number of degrees
+  passes `check_render_request`, and each is written to Blender as `str()`,
+  so `Fraction(1, 3)` arrived as `1/3`, which the script could not read: the
+  model was imported and every earlier view rendered before the call failed
+  with a Blender traceback. The script now reads a fraction too, and checks
+  the whole `--azimuths` list (and `--elevation`) as an option, so an entry
+  that is not a finite number of degrees is refused with
+  `'<list>' is not a comma-separated list of finite numbers of degrees`
+  before the import. The MCP tools, which take JSON numbers, are unaffected.
 - **`check_renderer` reports an override the filesystem rejects on its own
   line.** On Python 3.11-3.13 an `LDRAW_MCP_BLENDER` or `LDRAW_LIBRARY_PATH`
   that the filesystem cannot look at (a name longer than it allows, a folder

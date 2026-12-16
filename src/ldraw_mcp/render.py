@@ -25,6 +25,7 @@ import math
 import numbers
 import os
 import shutil
+import stat
 import subprocess
 import tempfile
 from collections.abc import Iterable, Sequence, Sized
@@ -230,6 +231,26 @@ def check_render_request(
         )
 
 
+def _look_up(var: str, env: str, path: Path, advice: str) -> os.stat_result | None:
+    """os.stat of the path an override names; None when nothing is there.
+
+    Any other refusal from the filesystem (a name past NAME_MAX, a folder it
+    may not enter, a symlink loop) is raised as LDrawRenderError naming `var`.
+    os.stat, not Path.exists()/is_dir(): which errnos those turn into False
+    changed in Python 3.14 (all of them), so the same value was refused with
+    "cannot be looked up" on 3.11-3.13 and "does not exist" on 3.14.
+    """
+    try:
+        return os.stat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    except OSError as exc:
+        raise LDrawRenderError(
+            f"{var} is set to {env!r}, which cannot be looked up "
+            f"({exc.strerror or exc}); {advice}"
+        ) from exc
+
+
 def find_blender() -> str | None:
     """LDRAW_MCP_BLENDER when it is set, else `blender` on PATH, else
     ~/.local/bin/blender; None when nothing is found.
@@ -241,16 +262,7 @@ def find_blender() -> str | None:
     env = os.environ.get("LDRAW_MCP_BLENDER")
     if env:
         advice = "point it at the blender binary, or unset it to search PATH"
-        try:
-            exists = Path(env).exists()
-        except OSError as exc:
-            # exists() answers False only for the errnos pathlib ignores; a
-            # name past NAME_MAX raises ENAMETOOLONG on every Python here.
-            raise LDrawRenderError(
-                f"LDRAW_MCP_BLENDER is set to {env!r}, which cannot be looked up "
-                f"({exc.strerror or exc}); {advice}"
-            ) from exc
-        if not exists:
+        if _look_up("LDRAW_MCP_BLENDER", env, Path(env), advice) is None:
             raise LDrawRenderError(
                 f"LDRAW_MCP_BLENDER is set to {env!r}, which does not exist; {advice}"
             )
@@ -281,20 +293,14 @@ def ldraw_library_dir() -> Path | None:
             # and installs there; read literally, `~/lib` named a folder the
             # setup never wrote to.
             folder = Path(env).expanduser()
-            has_parts = (folder / "parts").is_dir()
         except RuntimeError as exc:
             # `~name` for no such user, or `~` with no home folder to give.
             raise LDrawRenderError(
                 f"LDRAW_LIBRARY_PATH is set to {env!r}, which cannot be looked up "
                 f"(its ~ names no home folder); {advice}"
             ) from exc
-        except OSError as exc:
-            # is_dir() raises for a name past NAME_MAX, as exists() does above.
-            raise LDrawRenderError(
-                f"LDRAW_LIBRARY_PATH is set to {env!r}, which cannot be looked up "
-                f"({exc.strerror or exc}); {advice}"
-            ) from exc
-        if not has_parts:
+        parts = _look_up("LDRAW_LIBRARY_PATH", env, folder / "parts", advice)
+        if parts is None or not stat.S_ISDIR(parts.st_mode):
             raise LDrawRenderError(
                 f"LDRAW_LIBRARY_PATH is set to {env!r}, which has no parts/ folder; "
                 f"{advice}"

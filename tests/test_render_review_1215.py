@@ -3,8 +3,9 @@
 Each test drives a defect that was reproduced on the code before its fix:
 
 - an `LDRAW_MCP_BLENDER` or `LDRAW_LIBRARY_PATH` the filesystem cannot even
-  look up (a name past NAME_MAX) leaked a bare `OSError` from the lookup, on
-  every supported Python, so `check_renderer` lost its per-piece report;
+  look up (a name past NAME_MAX) leaked a bare `OSError` from the lookup on
+  3.11-3.13, so `check_renderer` lost its per-piece report, and on 3.14 was
+  called "does not exist"; a symlink loop was "does not exist" everywhere;
 - `LDRAW_LIBRARY_PATH=~/lib` was refused as having no `parts/` folder, while
   `ldraw-mcp-setup` expands the same value and installs into `$HOME/lib`;
 - an azimuth `check_render_request` accepts (a `Fraction`) was formatted with
@@ -138,35 +139,46 @@ def _azimuths_rendered(fake) -> list[float]:
 
 LONG = "x" * 300  # past NAME_MAX (255) on every filesystem CI runs on
 
+_BLENDER = (
+    "LDRAW_MCP_BLENDER",
+    ldraw_render.find_blender,
+    "point it at the blender binary, or unset it to search PATH",
+)
+_LIBRARY = (
+    "LDRAW_LIBRARY_PATH",
+    ldraw_render.ldraw_library_dir,
+    (
+        "run `ldraw-mcp-setup` to install the library there, or point it at an "
+        "LDraw library"
+    ),
+)
 
+
+def _unusable(tmp_path: Path, kind: str) -> tuple[str, str]:
+    """A path the filesystem refuses to look up, and its strerror."""
+    if kind == "too long":
+        return str(tmp_path / LONG), "File name too long"
+    loop = tmp_path / "loop"
+    loop.symlink_to(loop)  # stat() of it, or of anything under it, is ELOOP
+    return str(loop), "Too many levels of symbolic links"
+
+
+# The answer is the same on every Python: Path.exists()/is_dir() returned
+# False for ELOOP on 3.11-3.13 and for every OSError on 3.14, so these were
+# "does not exist" on some versions and a bare OSError on others.
+@pytest.mark.parametrize("kind", ["too long", "symlink loop"])
 @pytest.mark.parametrize(
-    "var, lookup, advice",
-    [
-        (
-            "LDRAW_MCP_BLENDER",
-            ldraw_render.find_blender,
-            "point it at the blender binary, or unset it to search PATH",
-        ),
-        (
-            "LDRAW_LIBRARY_PATH",
-            ldraw_render.ldraw_library_dir,
-            (
-                "run `ldraw-mcp-setup` to install the library there, or point it "
-                "at an LDraw library"
-            ),
-        ),
-    ],
+    "var, lookup, advice", [_BLENDER, _LIBRARY], ids=["blender", "library"]
 )
 def test_an_override_the_filesystem_cannot_look_up_is_refused_by_name(
-    env, tmp_path, monkeypatch, var, lookup, advice
+    env, tmp_path, monkeypatch, var, lookup, advice, kind
 ):
-    bad = str(tmp_path / LONG)
+    bad, reason = _unusable(tmp_path, kind)
     monkeypatch.setenv(var, bad)
     with pytest.raises(ldraw_render.LDrawRenderError) as caught:
         lookup()
     assert str(caught.value) == (
-        f"{var} is set to {bad!r}, which cannot be looked up "
-        f"(File name too long); {advice}"
+        f"{var} is set to {bad!r}, which cannot be looked up ({reason}); {advice}"
     )
     with pytest.raises(ldraw_render.LDrawRenderError) as again:
         ldraw_render.is_available()
@@ -177,6 +189,22 @@ def test_an_override_the_filesystem_cannot_look_up_is_refused_by_name(
     monkeypatch.setenv(var, str(good))
     assert str(lookup()) == str(good)
     assert ldraw_render.is_available() is True
+
+
+@pytest.mark.parametrize(
+    "var, lookup, advice", [_BLENDER, _LIBRARY], ids=["blender", "library"]
+)
+def test_an_override_under_a_file_names_nothing_as_before(
+    env, tmp_path, monkeypatch, var, lookup, advice
+):
+    """ENOTDIR is "not there", not "cannot be looked up": a path through a
+    file names nothing, on every Python, as it did before."""
+    bad = str(env["model"] / "x")  # model.ldr is a file
+    monkeypatch.setenv(var, bad)
+    with pytest.raises(ldraw_render.LDrawRenderError) as caught:
+        lookup()
+    nothing = "does not exist" if var == "LDRAW_MCP_BLENDER" else "has no parts/ folder"
+    assert str(caught.value) == f"{var} is set to {bad!r}, which {nothing}; {advice}"
 
 
 def test_check_renderer_reports_an_unusable_override_on_its_own_line(

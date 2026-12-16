@@ -10,12 +10,14 @@
   no such user is refused with `... which cannot be looked up (its ~ names
   no home folder)`. `LDRAW_MCP_BLENDER` is still read literally.
 - **An `LDRAW_MCP_BLENDER` or `LDRAW_LIBRARY_PATH` the filesystem cannot
-  look up is refused by name.** A value with a path segment longer than the
-  filesystem allows raised a bare `[Errno 36] File name too long`, and
-  `check_renderer` failed as a whole instead of reporting that piece on its
-  line. It is now `<VAR> is set to '<value>', which cannot be looked up
-  (File name too long); ...`, and `check_renderer` shows it as `REFUSED:`
-  beside the other piece.
+  look up is refused by name, the same way on every Python.** A value with a
+  path segment longer than the filesystem allows raised a bare `[Errno 36]
+  File name too long` on Python 3.11-3.13 and was called "does not exist" on
+  3.14; a symlink loop was "does not exist" everywhere. Both now read
+  `<VAR> is set to '<value>', which cannot be looked up (<reason>); ...`,
+  and `check_renderer` shows that as `REFUSED:` beside the other piece. A
+  path that is not there, or runs through a file, is still "does not exist"
+  / "has no parts/ folder".
 - **`render_ldraw_file` renders a model whose relative path starts with
   `-`.** The render script's argument parser read `-model.ldr` as an option
   and Blender exited 2. The model and library are now passed to Blender as

@@ -46,6 +46,26 @@ ADDON_MEMBERS = {
     "importldraw-1/loadldraw/loadldraw.py": "# loader\n",
 }
 LIBRARY_MEMBERS = {"ldraw/parts/3001.dat": "0 Brick  2 x  4\n"}
+# 100k nested arrays: past json's nesting limit on 3.11-3.13, which counts
+# frames against the recursion limit, so json.loads raises RecursionError. On
+# 3.14 the limit is the C stack instead: under the usual 8 MB stack it raises
+# ("Stack overflow (used N kB) ..."), and under `ulimit -s unlimited` it parses
+# into lists. CI's 3.14 runner parsed it. So whether the input reaches json's
+# limit is asked of this interpreter in this process, not assumed.
+NESTED = "[" * 100_000 + "]" * 100_000
+DEPTH_SUFFIX = " while decoding a JSON array from a unicode string"
+
+
+def _nested_raises() -> bool:
+    try:
+        json.loads(NESTED)
+    except RecursionError as exc:
+        assert str(exc).endswith(DEPTH_SUFFIX), str(exc)
+        return True
+    return False
+
+
+NESTED_RAISES = _nested_raises()
 INSTALLED = "[addon] installed. Enable it in Blender > Preferences > Add-ons if needed."
 
 
@@ -239,6 +259,7 @@ def test_inline_model_text_is_written_only_to_a_private_folder_that_is_removed(
 
 
 @pytest.mark.xfail(
+    NESTED_RAISES,
     strict=True,
     raises=RecursionError,
     reason=(
@@ -270,12 +291,17 @@ def test_a_deeply_nested_report_line_is_refused_as_a_render_error(spy, tmp_path)
         str(refused.value),
     )
 
-    # The bug: 100k nested arrays escape json.loads as RecursionError.
-    nested = "[" * 100_000 + "]" * 100_000
-    spy.stdout = ldraw_render.REPORT_PREFIX + nested + "\n"
+    # The bug, where json.loads cannot parse NESTED: RecursionError escapes.
+    # Where it can (NESTED_RAISES is False), the lists it parses to are
+    # refused as not a report, and this test passes.
+    spy.stdout = ldraw_render.REPORT_PREFIX + NESTED + "\n"
     with pytest.raises(ldraw_render.LDrawRenderError) as refused:
         ldraw_render.render_ldraw_report(str(model), str(out), azimuths=[0])
-    assert str(refused.value).startswith("blender's report is not ")
+    assert str(refused.value).startswith(
+        "blender's report is not JSON ("
+        if NESTED_RAISES
+        else 'blender\'s report is not {"missing": [names], "refused": [messages]}: '
+    )
     assert str(refused.value).endswith(
         "; blender_script.py and render.py are out of step"
     )
@@ -340,8 +366,10 @@ def test_an_asset_url_from_the_api_cannot_write_raw_lines_to_the_terminal(
 def test_a_deeply_nested_release_body_is_a_logged_failure_not_a_crash(
     monkeypatch, capsys, tmp_path
 ):
-    """The release API's JSON is untrusted: one nested past json's recursion
-    limit ends the addon step with the manual instructions, not a traceback."""
+    """The release API's JSON is untrusted: one nested 100k deep ends the
+    addon step with the manual instructions, not a traceback, whether json
+    refuses it (RecursionError) or parses it into lists (an AttributeError
+    from `release.get`). Both are caught; see NESTED for which one runs."""
     addons = [tmp_path / "addons"]
     manual = (
         "[addon] manual step: download the addon zip from "
@@ -368,13 +396,20 @@ def test_a_deeply_nested_release_body_is_a_logged_failure_not_a_crash(
     ).read_text() == "# addon\n"
     capsys.readouterr()
 
-    serve(b"[" * 100_000 + b"]" * 100_000)
+    serve(NESTED.encode())
     assert setup_cli.install_importldraw_addon(addons, force=True) is False
-    assert capsys.readouterr().out == (
-        f"[addon] querying {API} ...\n"
-        "[addon] could not query GitHub release: maximum recursion depth "
-        "exceeded while decoding a JSON array from a unicode string\n" + manual
-    )
+    first, reason, *rest = capsys.readouterr().out.splitlines(keepends=True)
+    assert first == f"[addon] querying {API} ...\n"
+    assert "".join(rest) == manual
+    prefix = "[addon] could not query GitHub release: "
+    if NESTED_RAISES:
+        # 3.11-3.13 say "maximum recursion depth exceeded", 3.14 "Stack
+        # overflow (used N kB)", N varying with the stack in use; the suffix
+        # is json's own and the same on all of them.
+        assert reason.startswith(prefix)
+        assert reason.endswith(DEPTH_SUFFIX + "\n")
+    else:
+        assert reason == prefix + "'list' object has no attribute 'get'\n"
 
 
 class _Net:

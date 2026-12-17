@@ -296,18 +296,41 @@ def test_setup_moves_check_renderer_from_not_found_to_the_installed_library(
 class Blender:
     """`subprocess.run` standing in for Blender: writes `views` at the paths
     blender_script.py writes (None leaves one unwritten), then returns
-    `returncode`/`stdout`/`stderr`, or raises `raises`."""
+    `returncode`/`stdout`/`stderr`, or raises `raises`.
+
+    With `script` set (blender_script imported against fake `bpy`), it first
+    reads the azimuths the way blender_script.main does: its own
+    `parse_args`, then `float()` of each (blender_script.py:243-244). Where
+    that raises, it ends as that script does: the report was already printed
+    after the import, the traceback goes to stderr, and no view is written."""
 
     def __init__(self):
         self.views, self.returncode = [VIEW, VIEW], 0
         self.stdout, self.stderr, self.raises = _report(), "", None
         self.calls = []
+        self.script = None
+
+    def azimuths_as_blender_reads(self, cmd):
+        saved = sys.argv
+        sys.argv = list(cmd)
+        try:
+            args = self.script.parse_args()
+        finally:
+            sys.argv = saved
+        return [float(a) for a in args.azimuths.split(",")]
 
     def run(self, cmd, **kwargs):
         prefix = cmd[cmd.index("--out") + 1]
         self.calls.append((cmd, prefix, Path(prefix).parent.is_dir()))
         if self.raises is not None:
             raise self.raises
+        if self.script is not None:
+            try:
+                self.azimuths_as_blender_reads(cmd)
+            except ValueError as exc:
+                return subprocess.CompletedProcess(
+                    cmd, 1, _report(), f"Traceback ...\nValueError: {exc}\n"
+                )
         for i, source in enumerate(self.views):
             if source is not None:
                 Path(f"{prefix}_{i}.png").write_bytes(Path(source).read_bytes())
@@ -587,32 +610,38 @@ def test_a_request_is_refused_in_order_and_blender_starts_only_when_all_pass(
 
 @pytest.mark.xfail(
     strict=True,
-    reason="render.check_render_request accepts a Fraction azimuth, which is "
-    "sent to Blender as '1/3'; blender_script's float() rejects it only after "
-    "Blender has started and imported the model",
+    reason="render.check_render_request accepts a Fraction azimuth: Blender is "
+    "started with --azimuths=1/3, and blender_script's float() rejects it only "
+    "after the import, as a late LDrawRenderError",
 )
 def test_an_azimuth_blender_cannot_parse_is_refused_before_blender_starts(
-    blender, tmp_path
+    blender, monkeypatch, tmp_path
 ):
-    # Positive control: a float azimuth is sent as text float() reads back.
+    blender.script = blender_fake.load(monkeypatch)
     blender.views = [VIEW]
-    ldraw_render.render_ldraw_report(
+
+    # Positive control: a float azimuth renders, and the stand-in read it
+    # back through blender_script's own parser as the same angle.
+    result = ldraw_render.render_ldraw_report(
         _model(tmp_path),
         str(tmp_path / "a.png"),
         azimuths=[1 / 3],
         samples=1,
         resolution=64,
     )
-    (sent,) = [a for a in blender.calls[0][0] if a.startswith("--azimuths=")]
-    # What blender_script.main does with each azimuth (float(azim_str)).
-    assert [float(a) for a in sent.split("=", 1)[1].split(",")] == [1 / 3]
+    assert result == ldraw_render.RenderResult(str(tmp_path / "a.png"), ())
+    assert len(blender.calls) == 1
+    assert blender.azimuths_as_blender_reads(blender.calls[0][0]) == [1 / 3]
+    # The stand-in's parse rejects the text a Fraction is sent as.
+    with pytest.raises(ValueError, match="could not convert string to float: '1/3'"):
+        blender.azimuths_as_blender_reads(
+            ["blender", "--", "--ldr", "m", "--out", "p", "--azimuths=1/3"]
+        )
 
-    # The same angle as a Fraction passes the check, and the text Blender
-    # gets is one its float() cannot read.
-    assert str(Fraction(1, 3)) == "1/3"
-    with pytest.raises(ValueError):
-        float("1/3")
-    with pytest.raises(ValueError):
+    # The same angle as a Fraction: whatever the call ends in is recorded,
+    # and the call count is checked before anything else about it.
+    outcome = None
+    try:
         ldraw_render.render_ldraw_report(
             _model(tmp_path),
             str(tmp_path / "b.png"),
@@ -620,7 +649,13 @@ def test_an_azimuth_blender_cannot_parse_is_refused_before_blender_starts(
             samples=1,
             resolution=64,
         )
-    assert len(blender.calls) == 1, "Blender started for a request it must reject"
+    except (ValueError, ldraw_render.LDrawRenderError) as exc:
+        outcome = exc
+    assert len(blender.calls) == 1, (
+        f"Blender started for a request it must reject; the caller got {outcome!r}"
+    )
+    assert type(outcome) is ValueError
+    assert "azimuth" in str(outcome)
 
 
 # ---------------------------------------------------------------- check_renderer status

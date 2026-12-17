@@ -489,7 +489,8 @@ def test_parallel_render_ldraw_text_calls_each_get_their_own_picture(
     )
     assert refused.is_error
     assert "".join(b.text for b in refused.content) == (
-        "Error executing tool render_ldraw_text: could not convert string to float: 'x'"
+        "Error executing tool render_ldraw_text: azimuth 'x' is not a number of "
+        "degrees; give azimuths as comma-separated degrees, e.g. '-60,120'"
     )
     # Each call had its own model folder and its own output folder, and every
     # one of them is gone once its call returned.

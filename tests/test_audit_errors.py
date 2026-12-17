@@ -30,7 +30,6 @@ from pathlib import Path
 
 import pytest
 from mcp.client import Client
-from mcp.server.mcpserver.exceptions import ToolError
 
 from ldraw_mcp import bom, server, setup_cli
 from ldraw_mcp import render as ldraw_render
@@ -363,12 +362,6 @@ before_314 = pytest.mark.skipif(
 
 
 @before_314
-@pytest.mark.xfail(
-    strict=True,
-    raises=OSError,
-    reason="render.ldraw_library_dir: an LDRAW_LIBRARY_PATH the filesystem cannot "
-    "look up raises a bare OSError, not LDrawRenderError naming the variable",
-)
 def test_a_library_override_that_cannot_be_looked_up_is_refused_naming_it(
     monkeypatch, tmp_path
 ):
@@ -395,12 +388,6 @@ def test_a_library_override_that_cannot_be_looked_up_is_refused_naming_it(
 
 
 @before_314
-@pytest.mark.xfail(
-    strict=True,
-    raises=OSError,
-    reason="render.find_blender: an LDRAW_MCP_BLENDER the filesystem cannot look "
-    "up raises a bare OSError, not LDrawRenderError naming the variable",
-)
 def test_a_blender_override_that_cannot_be_looked_up_is_refused_naming_it(
     monkeypatch, tmp_path
 ):
@@ -427,12 +414,6 @@ def test_a_blender_override_that_cannot_be_looked_up_is_refused_naming_it(
 
 
 @before_314
-@pytest.mark.xfail(
-    strict=True,
-    raises=ToolError,
-    reason="server.check_renderer: a lookup's OSError escapes its per-piece "
-    "handler, so the tool fails whole and hides the piece that was found",
-)
 def test_check_renderer_reports_each_piece_when_a_lookup_cannot_be_made(
     monkeypatch, tmp_path
 ):
@@ -518,12 +499,6 @@ def _stand_in(monkeypatch, tmp_path, *, exit_code, stderr):
 
 
 @utf8_locale
-@pytest.mark.xfail(
-    strict=True,
-    raises=UnicodeDecodeError,
-    reason="render.render_ldraw_report: one non-UTF-8 byte on Blender's stderr "
-    "discards a finished render with a bare UnicodeDecodeError",
-)
 def test_a_finished_render_survives_a_non_utf8_byte_in_blenders_output(
     monkeypatch, tmp_path
 ):
@@ -545,12 +520,6 @@ def test_a_finished_render_survives_a_non_utf8_byte_in_blenders_output(
 
 
 @utf8_locale
-@pytest.mark.xfail(
-    strict=True,
-    raises=UnicodeDecodeError,
-    reason="render.render_ldraw_report: a failed render whose output holds a "
-    "non-UTF-8 byte loses its exit code and output to a bare UnicodeDecodeError",
-)
 def test_a_failed_render_with_a_non_utf8_byte_still_names_blender_and_its_exit(
     monkeypatch, tmp_path
 ):

@@ -335,12 +335,6 @@ def test_the_query_tools_answer_over_mcp_exactly_what_the_python_api_returns(
 # ------------------------------------------------------- environment overrides
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=ContractDefect,
-    reason="render.ldraw_library_dir does not expand ~ in LDRAW_LIBRARY_PATH, "
-    "which ldraw-mcp-setup expands and installs into",
-)
 def test_a_library_path_with_a_tilde_is_the_folder_setup_installed_into(
     home, monkeypatch
 ):
@@ -587,12 +581,6 @@ def _azimuths_as_blender_reads_them(monkeypatch, cmd) -> list:
     return values
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=ContractDefect,
-    reason="check_render_request accepts a Fraction azimuth, and "
-    "render_ldraw_report writes it as '1/2', which blender_script's float() rejects",
-)
 def test_every_azimuth_the_request_check_accepts_is_one_blender_can_read(
     spied_command, monkeypatch, tmp_path
 ):

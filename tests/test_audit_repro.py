@@ -518,13 +518,6 @@ def _under_both_locales(tmp_path, script, *args, env=None, name):
     return answers
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="server.render_ldraw_text writes the model with Path.write_text() "
-    "in the locale's encoding, so Blender's input bytes (or a refusal) depend "
-    "on the server's locale",
-)
 def test_inline_model_reaches_blender_as_the_same_bytes_under_every_locale(
     tmp_path, monkeypatch
 ):
@@ -619,13 +612,6 @@ sys.stdout.write(json.dumps(out))
 """
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="render.render_ldraw_report decodes Blender's output with "
-    "subprocess.run(text=True), i.e. in the server's locale, so a non-ASCII "
-    "line from the importer crashes the render under an ASCII locale only",
-)
 def test_a_render_reports_the_same_result_under_every_locale(tmp_path):
     model = tmp_path / "m.ldr"
     model.write_text(BRICK + _line(4, "café.dat"), encoding="utf-8")
@@ -780,12 +766,6 @@ def _blender_views(monkeypatch, argv: list[str]):
     return [j[2]["location"] for j in fake.journal if j[0] == "render"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="render.render_ldraw_report accepts a Fraction azimuth but passes "
-    "str() of it ('1/2') to Blender, whose float() parse rejects it",
-)
 def test_an_accepted_azimuth_reaches_blender_as_the_same_angle(tmp_path, monkeypatch):
     model = tmp_path / "m.ldr"
     model.write_text(BRICK)

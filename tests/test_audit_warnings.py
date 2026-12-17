@@ -620,12 +620,6 @@ def test_the_children_reach_the_tools_under_each_flag_and_locale(tmp_path):
         ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="server.py:207 write_text(ldr) has no encoding: EncodingWarning, "
-    "masked as 'Error executing tool render_ldraw_text'",
-)
 def test_render_ldraw_text_names_its_encoding(tmp_path):
     model = tmp_path / "model.ldr"
     model.write_text(BRICK, encoding="utf-8")
@@ -642,12 +636,6 @@ def test_render_ldraw_text_names_its_encoding(tmp_path):
 
 
 @ascii_locale_only
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="server.py:207 writes the model in the locale's codec: non-ASCII "
-    "text is refused with 'ascii' codec can't encode",
-)
 def test_render_ldraw_text_takes_non_ascii_text_in_any_locale(tmp_path):
     answers = _tools(
         tmp_path,

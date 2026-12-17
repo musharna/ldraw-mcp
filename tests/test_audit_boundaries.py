@@ -176,14 +176,16 @@ def test_azimuth_edges_reach_blender_as_text_it_parses_and_one_past_is_refused(
 
 
 def test_an_empty_or_trailing_azimuth_is_refused_before_blender(spied_blender):
-    for azimuths in ("", "0,", ",", " "):
+    for azimuths, bad in (("", ""), ("0,", ""), (",", ""), (" ", " ")):
         refused = _call(
             "render_ldraw_text",
             {"ldr": BRICK, "azimuths": azimuths, "resolution": 32, "samples": 1},
         )
         assert refused.is_error, azimuths
-        assert _text(refused).startswith(
-            _refusal("render_ldraw_text", "could not convert string to float: ")
+        assert _text(refused) == _refusal(
+            "render_ldraw_text",
+            f"azimuth {bad!r} is not a number of degrees; give azimuths as "
+            "comma-separated degrees, e.g. '-60,120'",
         ), azimuths
     assert spied_blender == []
 
@@ -219,12 +221,6 @@ def _views_blender_script_renders(monkeypatch, tmp_path, cmd):
     return sum(1 for entry in fake.journal if entry[0] == "render")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=Bug,
-    reason="render.check_render_request accepts a Fraction azimuth, but render.py "
-    "sends str(Fraction(1, 2)) == '1/2' and Blender's float() cannot parse it",
-)
 def test_every_azimuth_check_render_request_accepts_is_one_blender_can_read(
     spied_blender, monkeypatch, tmp_path
 ):
@@ -243,7 +239,7 @@ def test_every_azimuth_check_render_request_accepts_is_one_blender_can_read(
 
     # positive control: float and int azimuths are rendered once each
     cmd = command_for([0.5, 90])
-    assert _azimuth_arg(cmd) == "0.5,90"
+    assert _azimuth_arg(cmd) == "0.5,90.0"
     assert _views_blender_script_renders(monkeypatch, tmp_path, cmd) == 2
 
     # Either fix is right: refuse a Fraction up front, or send it as a float.
@@ -700,12 +696,6 @@ def _setup(monkeypatch, *argv):
     return 0
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=Bug,
-    reason="ldraw-mcp-setup expands ~ in LDRAW_LIBRARY_PATH and installs there, but "
-    "render.ldraw_library_dir does not, so the server refuses the library it installed",
-)
 def test_a_library_path_with_a_tilde_is_the_same_folder_for_setup_and_server(
     monkeypatch, tmp_path
 ):

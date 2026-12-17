@@ -720,11 +720,6 @@ def test_a_render_request_reaches_blender_as_asked(azimuths, samples, resolution
                 assert im.size == (200 * len(azimuths), 200)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=ldraw_render.LDrawRenderError,
-    reason="render.check_render_request accepts a Fraction azimuth (numbers.Real), render_ldraw_report sends str() = '1/2', blender_script's float() rejects it and the render fails",
-)
 def test_every_azimuth_check_render_request_accepts_reaches_blender(tmp_path):
     with blender(tmp_path) as double:
         out = str(tmp_path / "out.png")

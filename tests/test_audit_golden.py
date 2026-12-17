@@ -538,6 +538,7 @@ def test_render_builds_the_exact_blender_command_and_stitches_the_views(spy, tmp
     assert kwargs == {
         "capture_output": True,
         "text": True,
+        "errors": "replace",
         "timeout": 600,
         "check": False,
     }
@@ -694,11 +695,6 @@ def test_the_render_script_parses_the_command_line_render_sends(tmp_path, stand_
     assert not seen.exists()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="render.render_ldraw_report: a Fraction azimuth passes "
-    "check_render_request but is sent as '1/3', which the script's float() rejects",
-)
 def test_a_fraction_azimuth_reaches_the_render_script_as_a_number(tmp_path, stand_in):
     model = tmp_path / "brick.ldr"
     model.write_text(_line(4, "3001.dat") + "\n")

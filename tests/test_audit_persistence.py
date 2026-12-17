@@ -705,14 +705,6 @@ def _probe(tmp_path, models, **env_overrides):
     return json.loads(proc.stdout.decode("ascii"))
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=StillBroken,
-    reason="server.render_ldraw_text: writes the model with Path.write_text() and "
-    "no encoding, i.e. in the locale's encoding (cp1252 on Windows, ASCII under a "
-    "C locale without UTF-8 mode), so non-ASCII text is refused or saved as "
-    "non-UTF-8 though LDraw files are UTF-8",
-)
 def test_the_inline_model_is_written_as_utf8_whatever_the_locale(tmp_path):
     ascii_model = "0 Car\n" + _line(4, "3001.dat") + "\n"
     accented = "0 Author: Jörg → 2026\n" + _line(4, "3001.dat") + "\n"

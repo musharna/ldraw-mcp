@@ -3,4 +3,4 @@
 # (its setup.py reads its version from it); bench/run.py sets both.
 pyldraw==0.8.2
 # pyldraw imports pkg_resources, which setuptools 81 removed
-setuptools<81
+setuptools<85

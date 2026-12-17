@@ -226,12 +226,6 @@ print(json.dumps(result))
 
 
 @posix_only
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="server.render_ldraw_text writes the model with Path.write_text() and "
-    "no encoding: a non-ASCII comment is refused, or written as non-UTF-8, in a non-UTF-8 locale",
-)
 def test_inline_model_text_reaches_the_renderer_as_utf8_in_any_locale(tmp_path):
     library = _library(tmp_path / "ldraw")
     accented = f"0 Author: {NON_ASCII} Jos\u00e9\n{BRICK}"

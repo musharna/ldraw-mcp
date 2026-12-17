@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **An `LDRAW_MCP_BLENDER` or `LDRAW_LIBRARY_PATH` the filesystem cannot look
+  up is refused naming the variable.** On Python 3.11-3.13 such an override (a
+  name longer than the filesystem allows, a folder it may not enter) reached
+  every tool that looks up Blender or the library as the bare `[Errno 13]
+  Permission denied: '...'`, and `check_renderer` showed that on the piece's
+  line, naming neither the variable nor what to do. It now reads
+  `LDRAW_LIBRARY_PATH is set to '...', which cannot be looked up (Permission
+  denied); point it at a path this user can read, or unset it`, as Python 3.14
+  already refused it naming the variable. Overrides that exist, or name
+  nothing, are treated as before.
 - **`check_renderer` reports an override the filesystem rejects on its own
   line.** On Python 3.11-3.13 an `LDRAW_MCP_BLENDER` or `LDRAW_LIBRARY_PATH`
   that the filesystem cannot look at (a name longer than it allows, a folder

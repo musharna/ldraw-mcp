@@ -9,14 +9,15 @@ what to do. #122 made check_renderer catch that OSError on its line, the error
 audit (#129) asked for the line to name the variable; this is the lookup fix
 both needed. Seen to fail on the code before the fix, on every Python.
 
-The real filesystem raises only on 3.11-3.13 and only for a non-root user, so
-here pathlib raises a chosen EACCES for the override's path alone; every other
-path, including the positive controls', goes to the real filesystem.
+A real EACCES needs a non-root user, so here os.stat raises a chosen EACCES
+for the override's path alone; every other path, including the positive
+controls', goes to the real filesystem.
 `tests/test_audit_errors.py` drives a real ENAMETOOLONG on 3.11-3.13.
 """
 
 import asyncio
 import errno
+import os
 from pathlib import Path
 
 import pytest
@@ -47,17 +48,25 @@ def _refused_lookup(variable: str, value: str) -> str:
 
 @pytest.fixture
 def locked(monkeypatch, tmp_path):
-    """A path whose exists()/is_dir() raise EACCES, as pathlib does on 3.11-3.13."""
+    """A path whose stat() raises EACCES, as a folder without search
+    permission does for a non-root user.
+
+    Injected at os.stat, which every lookup reaches on every Python: through
+    Path.exists/is_dir on 3.11-3.13, through os.path.exists on 3.14 (which
+    then answers False), and directly since #119. Patching Path.exists/is_dir
+    instead would test pathlib's errno filter, not the lookup.
+    """
     target = tmp_path / "locked"
-    for name in ("exists", "is_dir"):
-        real = getattr(Path, name)
+    real_stat = os.stat
 
-        def check(self, *args, _real=real, **kwargs):
-            if self == target or self.parent == target:
-                raise OSError(errno.EACCES, "Permission denied", str(self))
-            return _real(self, *args, **kwargs)
+    def stat(path, *args, **kwargs):
+        if isinstance(path, (str, os.PathLike)):
+            p = Path(path)
+            if p == target or p.parent == target:
+                raise OSError(errno.EACCES, "Permission denied", str(path))
+        return real_stat(path, *args, **kwargs)
 
-        monkeypatch.setattr(Path, name, check)
+    monkeypatch.setattr(os, "stat", stat)
     return target
 
 

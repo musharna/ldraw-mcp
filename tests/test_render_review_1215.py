@@ -138,6 +138,8 @@ def _azimuths_rendered(fake) -> list[float]:
 # ---------------------------------------------------------- unusable override
 
 LONG = "x" * 300  # past NAME_MAX (255) on every filesystem CI runs on
+# main's wording (9473eff) for an override the filesystem refuses to look up
+UNREADABLE = "point it at a path this user can read, or unset it"
 
 _BLENDER = (
     "LDRAW_MCP_BLENDER",
@@ -178,7 +180,7 @@ def test_an_override_the_filesystem_cannot_look_up_is_refused_by_name(
     with pytest.raises(ldraw_render.LDrawRenderError) as caught:
         lookup()
     assert str(caught.value) == (
-        f"{var} is set to {bad!r}, which cannot be looked up ({reason}); {advice}"
+        f"{var} is set to {bad!r}, which cannot be looked up ({reason}); {UNREADABLE}"
     )
     with pytest.raises(ldraw_render.LDrawRenderError) as again:
         ldraw_render.is_available()
@@ -216,8 +218,7 @@ def test_check_renderer_reports_an_unusable_override_on_its_own_line(
         [
             (
                 f"blender: REFUSED: LDRAW_MCP_BLENDER is set to {bad!r}, which "
-                "cannot be looked up (File name too long); point it at the "
-                "blender binary, or unset it to search PATH"
+                f"cannot be looked up (File name too long); {UNREADABLE}"
             ),
             f"ldraw library: {FIXTURE_LIBRARY}",
             "available: False",

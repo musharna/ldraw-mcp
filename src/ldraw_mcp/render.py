@@ -11,13 +11,15 @@ callers check is_available() or catch LDrawRenderError.
 
 Environment variables:
   LDRAW_MCP_BLENDER   path to the blender binary (overrides PATH lookup);
-                      set to a path that does not exist, every lookup
-                      raises LDrawRenderError naming it
+                      set to a path that does not exist or cannot be
+                      looked up, every lookup raises LDrawRenderError
+                      naming it
   LDRAW_MCP_DISABLE   set to "1" to turn rendering off: is_available() is
                       False and render_ldraw() refuses
   LDRAW_LIBRARY_PATH   path to the LDraw parts library, a leading ~ expanded
                       as ldraw-mcp-setup expands it; set to a folder
-                      without parts/, every lookup raises LDrawRenderError
+                      without parts/, or one that cannot be looked up, every
+                      lookup raises LDrawRenderError
 """
 
 import json
@@ -231,14 +233,15 @@ def check_render_request(
         )
 
 
-def _look_up(var: str, env: str, path: Path, advice: str) -> os.stat_result | None:
+def _look_up(var: str, env: str, path: Path) -> os.stat_result | None:
     """os.stat of the path an override names; None when nothing is there.
 
     Any other refusal from the filesystem (a name past NAME_MAX, a folder it
     may not enter, a symlink loop) is raised as LDrawRenderError naming `var`.
-    os.stat, not Path.exists()/is_dir(): which errnos those turn into False
-    changed in Python 3.14 (all of them), so the same value was refused with
-    "cannot be looked up" on 3.11-3.13 and "does not exist" on 3.14.
+    os.stat, not Path.exists()/is_dir(): those answer False for ENOENT,
+    ENOTDIR, EBADF and ELOOP and raise the rest on Python 3.11-3.13, and
+    answer False for every OSError on 3.14, so the same override was refused
+    with "cannot be looked up" on one Python and "does not exist" on another.
     """
     try:
         return os.stat(path)
@@ -247,7 +250,8 @@ def _look_up(var: str, env: str, path: Path, advice: str) -> os.stat_result | No
     except OSError as exc:
         raise LDrawRenderError(
             f"{var} is set to {env!r}, which cannot be looked up "
-            f"({exc.strerror or exc}); {advice}"
+            f"({exc.strerror or exc}); point it at a path this user can read, "
+            "or unset it"
         ) from exc
 
 
@@ -262,7 +266,7 @@ def find_blender() -> str | None:
     env = os.environ.get("LDRAW_MCP_BLENDER")
     if env:
         advice = "point it at the blender binary, or unset it to search PATH"
-        if _look_up("LDRAW_MCP_BLENDER", env, Path(env), advice) is None:
+        if _look_up("LDRAW_MCP_BLENDER", env, Path(env)) is None:
             raise LDrawRenderError(
                 f"LDRAW_MCP_BLENDER is set to {env!r}, which does not exist; {advice}"
             )
@@ -299,7 +303,7 @@ def ldraw_library_dir() -> Path | None:
                 f"LDRAW_LIBRARY_PATH is set to {env!r}, which cannot be looked up "
                 f"(its ~ names no home folder); {advice}"
             ) from exc
-        parts = _look_up("LDRAW_LIBRARY_PATH", env, folder / "parts", advice)
+        parts = _look_up("LDRAW_LIBRARY_PATH", env, folder / "parts")
         if parts is None or not stat.S_ISDIR(parts.st_mode):
             raise LDrawRenderError(
                 f"LDRAW_LIBRARY_PATH is set to {env!r}, which has no parts/ folder; "

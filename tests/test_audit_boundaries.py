@@ -176,7 +176,8 @@ def test_azimuth_edges_reach_blender_as_text_it_parses_and_one_past_is_refused(
 
 
 def test_an_empty_or_trailing_azimuth_is_refused_before_blender(spied_blender):
-    for azimuths, bad in (("", ""), ("0,", ""), (",", ""), (" ", " ")):
+    # The refusal names the piece that is not a number (#122's wording).
+    for azimuths, piece in (("", "''"), ("0,", "''"), (",", "''"), (" ", "' '")):
         refused = _call(
             "render_ldraw_text",
             {"ldr": BRICK, "azimuths": azimuths, "resolution": 32, "samples": 1},
@@ -184,7 +185,7 @@ def test_an_empty_or_trailing_azimuth_is_refused_before_blender(spied_blender):
         assert refused.is_error, azimuths
         assert _text(refused) == _refusal(
             "render_ldraw_text",
-            f"azimuth {bad!r} is not a number of degrees; give azimuths as "
+            f"azimuth {piece} is not a number of degrees; give azimuths as "
             "comma-separated degrees, e.g. '-60,120'",
         ), azimuths
     assert spied_blender == []

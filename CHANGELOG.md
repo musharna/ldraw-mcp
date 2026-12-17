@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- **An `LDRAW_MCP_BLENDER` or `LDRAW_LIBRARY_PATH` the filesystem cannot look
+  up is refused naming the variable.** On Python 3.11-3.13 such an override (a
+  name longer than the filesystem allows, a folder it may not enter) reached
+  every tool that looks up Blender or the library as the bare `[Errno 13]
+  Permission denied: '...'`, and `check_renderer` showed that on the piece's
+  line, naming neither the variable nor what to do. It now reads
+  `LDRAW_LIBRARY_PATH is set to '...', which cannot be looked up (Permission
+  denied); point it at a path this user can read, or unset it`, as Python 3.14
+  already refused it naming the variable. Overrides that exist, or name
+  nothing, are treated as before.
+- **That refusal is the same on every Python, and covers a symlink loop.**
+  On Python 3.14 (whose `Path.exists`/`is_dir` answer False for every
+  error), and on every Python for a symlink loop, such an override was
+  refused as "does not exist" / "has no parts/ folder", naming the wrong
+  problem. The lookup now asks the filesystem directly, so a name past the
+  filesystem's limit, a folder it may not enter and a symlink loop all get
+  `... which cannot be looked up (<reason>); point it at a path this user
+  can read, or unset it` on 3.11-3.14. A path that is not there, or runs
+  through a file, is still "does not exist" / "has no parts/ folder".
 - **`LDRAW_LIBRARY_PATH=~/lib` finds the library `ldraw-mcp-setup`
   installed there.** The setup command expands a leading `~` in this
   variable and installs into `$HOME/lib`, but the tools read it literally
@@ -9,15 +28,6 @@
   the library there". The tools now expand `~` the same way. A `~name` for
   no such user is refused with `... which cannot be looked up (its ~ names
   no home folder)`. `LDRAW_MCP_BLENDER` is still read literally.
-- **An `LDRAW_MCP_BLENDER` or `LDRAW_LIBRARY_PATH` the filesystem cannot
-  look up is refused by name, the same way on every Python.** A value with a
-  path segment longer than the filesystem allows raised a bare `[Errno 36]
-  File name too long` on Python 3.11-3.13 and was called "does not exist" on
-  3.14; a symlink loop was "does not exist" everywhere. Both now read
-  `<VAR> is set to '<value>', which cannot be looked up (<reason>); ...`,
-  and `check_renderer` shows that as `REFUSED:` beside the other piece. A
-  path that is not there, or runs through a file, is still "does not exist"
-  / "has no parts/ folder".
 - **`render_ldraw_file` renders a model whose relative path starts with
   `-`.** The render script's argument parser read `-model.ldr` as an option
   and Blender exited 2. The model and library are now passed to Blender as

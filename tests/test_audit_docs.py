@@ -566,10 +566,16 @@ def _documented_blender_argv() -> list[str]:
     return words
 
 
+# Version-conditional, because the bug lives in the interpreter's argparse:
+# up to 3.13 a value like `-60,120` is taken for an option, while 3.14 parses
+# it as the value. Blender 4.x bundles Python 3.11, where the script runs, so
+# the documented command fails there; this test sees that on 3.11-3.13 and
+# passes on 3.14, where the same command does parse.
 @pytest.mark.xfail(
+    sys.version_info < (3, 14),
     strict=True,
     reason="blender_script.py docstring's command `--azimuths -60,120` is "
-    "rejected by its own argparse (a value starting with '-')",
+    "rejected by its own argparse before Python 3.14 (Blender 4.x bundles 3.11)",
 )
 def test_blender_script_docstring_command_parses(monkeypatch):
     script = blender_fake.load(monkeypatch)

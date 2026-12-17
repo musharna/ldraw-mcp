@@ -11,12 +11,14 @@ callers check is_available() or catch LDrawRenderError.
 
 Environment variables:
   LDRAW_MCP_BLENDER   path to the blender binary (overrides PATH lookup);
-                      set to a path that does not exist, every lookup
-                      raises LDrawRenderError naming it
+                      set to a path that does not exist or cannot be
+                      looked up, every lookup raises LDrawRenderError
+                      naming it
   LDRAW_MCP_DISABLE   set to "1" to turn rendering off: is_available() is
                       False and render_ldraw() refuses
   LDRAW_LIBRARY_PATH   path to the LDraw parts library; set to a folder
-                      without parts/, every lookup raises LDrawRenderError
+                      without parts/, or one that cannot be looked up, every
+                      lookup raises LDrawRenderError
 """
 
 import json
@@ -229,6 +231,25 @@ def check_render_request(
         )
 
 
+def _override_answers(path: Path, check, variable: str, value: str) -> bool:
+    """`check(path)` for an override, or a refusal naming `variable`.
+
+    On Python 3.11-3.13 `Path.exists`/`Path.is_dir` answer False only for
+    ENOENT, ENOTDIR, EBADF and ELOOP and raise every other OSError: a name past
+    NAME_MAX, a folder without search permission. Leaked, that OSError named
+    neither the variable nor what to do, unlike the refusal the same override
+    gets on 3.14, where pathlib answers False.
+    """
+    try:
+        return check(path)
+    except OSError as exc:
+        raise LDrawRenderError(
+            f"{variable} is set to {value!r}, which cannot be looked up "
+            f"({exc.strerror or exc}); point it at a path this user can read, "
+            "or unset it"
+        ) from exc
+
+
 def find_blender() -> str | None:
     """LDRAW_MCP_BLENDER when it is set, else `blender` on PATH, else
     ~/.local/bin/blender; None when nothing is found.
@@ -239,7 +260,7 @@ def find_blender() -> str | None:
     """
     env = os.environ.get("LDRAW_MCP_BLENDER")
     if env:
-        if not Path(env).exists():
+        if not _override_answers(Path(env), Path.exists, "LDRAW_MCP_BLENDER", env):
             raise LDrawRenderError(
                 f"LDRAW_MCP_BLENDER is set to {env!r}, which does not exist; "
                 "point it at the blender binary, or unset it to search PATH"
@@ -262,7 +283,8 @@ def ldraw_library_dir() -> Path | None:
     """
     env = os.environ.get("LDRAW_LIBRARY_PATH")
     if env:
-        if not (Path(env) / "parts").is_dir():
+        parts = Path(env) / "parts"
+        if not _override_answers(parts, Path.is_dir, "LDRAW_LIBRARY_PATH", env):
             raise LDrawRenderError(
                 f"LDRAW_LIBRARY_PATH is set to {env!r}, which has no parts/ folder; "
                 "run `ldraw-mcp-setup` to install the library there, or point it "

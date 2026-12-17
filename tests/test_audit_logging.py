@@ -19,7 +19,9 @@ a stand-in executable under `tmp_path`; no Blender install is touched.
 
 Tests marked `xfail(strict=True)` reproduce a bug found by this audit. Each
 puts its positive control FIRST, so it fails only at the assertion its reason
-names.
+names. That assertion is the only plain `assert` in the test and the mark says
+`raises=AssertionError`; every control goes through `xfail_controls`, so a
+broken one fails the run instead of passing for the bug.
 """
 
 import asyncio
@@ -35,6 +37,7 @@ from pathlib import Path
 
 import pytest
 from mcp.client import Client
+from xfail_controls import control, require
 
 from ldraw_mcp import bom, server, setup_cli
 from ldraw_mcp import render as ldraw_render
@@ -304,6 +307,7 @@ def test_setup_sends_and_prints_no_credential_from_the_environment(
 
 @pytest.mark.xfail(
     strict=True,
+    raises=AssertionError,
     reason="setup_cli.py:222 logs the release API's asset URL unescaped, so a "
     "newline in it forges a log line",
 )
@@ -321,20 +325,30 @@ def test_a_url_from_the_release_api_cannot_write_a_line_of_its_own(
 
     # Positive control: a clean URL is logged as one line and installs.
     _Net(monkeypatch)
-    assert setup_cli.install_importldraw_addon([addons]) is True
-    assert capsys.readouterr().out == (
-        QUERYING
-        + f"[addon] downloading {ASSET} ...\n"
-        + f"[addon] installing into {addons / 'io_scene_importldraw'}\n"
-        + INSTALLED
-    )
+    with control("a clean URL is logged as one line and installs"):
+        require(setup_cli.install_importldraw_addon([addons]) is True, "installed")
+        require(
+            capsys.readouterr().out
+            == (
+                QUERYING
+                + f"[addon] downloading {ASSET} ...\n"
+                + f"[addon] installing into {addons / 'io_scene_importldraw'}\n"
+                + INSTALLED
+            ),
+            "the clean run's log, line for line",
+        )
 
     forged = "[ldraw] installed at /home/you/.ldraw"
     _Net(monkeypatch, release=_release(ASSET + "\n" + forged))
-    assert setup_cli.install_importldraw_addon([tmp_path / "other"]) is False
+    with control("urllib refuses the URL with the newline"):
+        ok = setup_cli.install_importldraw_addon([tmp_path / "other"])
     lines = capsys.readouterr().out.splitlines()
-    assert lines[-3].startswith(
-        "[addon] download FAILED: URL can't contain control characters."
+    require(ok is False, "the URL with a newline is not installed")
+    require(
+        lines[-3].startswith(
+            "[addon] download FAILED: URL can't contain control characters."
+        ),
+        f"urllib's refusal is logged: {lines[-3:]}",
     )
     assert [ln for ln in lines if ln.startswith(forged)] == [], (
         "a line from the release API was printed as the setup's own"
@@ -343,6 +357,7 @@ def test_a_url_from_the_release_api_cannot_write_a_line_of_its_own(
 
 @pytest.mark.xfail(
     strict=True,
+    raises=AssertionError,
     reason="setup_cli.py:218 says 'no downloadable zip asset found' after "
     "_find_addon_asset_url found one and refused it as non-https",
 )
@@ -358,30 +373,41 @@ def test_a_refused_asset_url_is_not_reported_as_no_asset_found(
 
     # Positive control: a release with no zip at all says exactly that.
     _Net(monkeypatch, release={"assets": []})
-    assert setup_cli.install_importldraw_addon([addons]) is False
-    assert capsys.readouterr().out == (
-        QUERYING
-        + "[addon] no downloadable zip asset found in the latest release\n"
-        + MANUAL_STEP
-    )
+    with control("a release with no zip says exactly that"):
+        require(setup_cli.install_importldraw_addon([addons]) is False, "refused")
+        require(
+            capsys.readouterr().out
+            == (
+                QUERYING
+                + "[addon] no downloadable zip asset found in the latest release\n"
+                + MANUAL_STEP
+            ),
+            "the no-asset run's log, line for line",
+        )
 
     _Net(monkeypatch, release=_release("http://github.com/a.zip"))
-    assert setup_cli.install_importldraw_addon([addons]) is False
+    with control("the non-https asset is refused"):
+        ok = setup_cli.install_importldraw_addon([addons])
     out = capsys.readouterr().out
-    assert out.startswith(
-        QUERYING
-        + "[addon] refusing non-https asset URL from the release API: "
-        + "'http://github.com/a.zip'\n"
+    require(ok is False, "the non-https asset is not installed")
+    require(
+        out.startswith(
+            QUERYING
+            + "[addon] refusing non-https asset URL from the release API: "
+            + "'http://github.com/a.zip'\n"
+        ),
+        f"the refusal is logged first: {out!r}",
     )
-    assert out.endswith(MANUAL_STEP)
+    require(out.endswith(MANUAL_STEP), f"the manual step ends the log: {out!r}")
     assert "no downloadable zip asset found" not in out, (
         "a refused asset was also reported as no asset"
     )
-    assert not addons.exists()
+    require(not addons.exists(), "nothing was installed")
 
 
 @pytest.mark.xfail(
     strict=True,
+    raises=AssertionError,
     reason="setup_cli.py:261 logs an addons folder that cannot be created as "
     "'refusing the downloaded archive'",
 )
@@ -401,13 +427,19 @@ def test_an_addons_folder_that_cannot_be_made_is_not_blamed_on_the_archive(
     _Net(monkeypatch)
 
     # Positive control: the same archive installs into a folder that can be made.
-    assert setup_cli.install_importldraw_addon([good]) is True
-    assert (good / "io_scene_importldraw" / "__init__.py").is_file()
+    with control("the same archive installs into a folder that can be made"):
+        require(setup_cli.install_importldraw_addon([good]) is True, "installed")
+        require(
+            (good / "io_scene_importldraw" / "__init__.py").is_file(),
+            "the addon is on disk",
+        )
     capsys.readouterr()
 
-    assert setup_cli.install_importldraw_addon([bad]) is False
+    with control("a folder that cannot be made is a logged failure"):
+        ok = setup_cli.install_importldraw_addon([bad])
     out = capsys.readouterr().out
-    assert str(bad) in out, "the folder that could not be made is not named"
+    require(ok is False, "nothing is installed where no folder can be made")
+    require(str(bad) in out, "the folder that could not be made is named")
     assert "refusing the downloaded archive" not in out, (
         "a local folder problem was reported as a bad archive"
     )
@@ -451,6 +483,7 @@ def _stand_in(monkeypatch, tmp_path, *, exit_code, views, stdout, stderr):
 
 @pytest.mark.xfail(
     strict=True,
+    raises=AssertionError,
     reason="render.py:383 joins stdout and stderr with no separator, so a last "
     "stdout line without a newline fuses with stderr's first line",
 )
@@ -474,11 +507,18 @@ def test_the_failure_tail_keeps_a_line_from_each_pipe_apart(monkeypatch, tmp_pat
         stdout=f"{report}\nFra:1 | Sample 3/24\n",
         stderr="Segmentation fault\n",
     )
-    with pytest.raises(ldraw_render.LDrawRenderError) as caught:
+    with (
+        control("stdout that ends its last line keeps both pipes apart"),
+        pytest.raises(ldraw_render.LDrawRenderError) as caught,
+    ):
         ldraw_render.render_ldraw_report(str(model), str(out), azimuths=(0.0,))
-    assert str(caught.value) == (
-        "blender render failed (exit 3, missing 1 view(s)):\n"
-        f"{report}\nFra:1 | Sample 3/24\nSegmentation fault"
+    require(
+        str(caught.value)
+        == (
+            "blender render failed (exit 3, missing 1 view(s)):\n"
+            f"{report}\nFra:1 | Sample 3/24\nSegmentation fault"
+        ),
+        f"the failure tail keeps both pipes apart: {str(caught.value)!r}",
     )
 
     # The same crash, cut off before the status line's newline was written.
@@ -526,6 +566,7 @@ ECHOES = {
 @pytest.mark.parametrize("model, message", list(ECHOES.values()), ids=list(ECHOES))
 @pytest.mark.xfail(
     strict=True,
+    raises=AssertionError,
     reason="bom.py refusals echo a model's token whole, so one long token "
     "makes a refusal of any size",
 )
@@ -535,12 +576,23 @@ def test_a_refusal_quotes_a_bounded_part_of_the_model(model, message):
     a 100 000-character error. render.py and server.py both cut what they
     quote from outside for exactly this reason; these three do not."""
     # Positive control: a short token is refused, and named whole.
-    with pytest.raises(bom.LDrawModelError) as caught:
+    with (
+        control("a short token is refused"),
+        pytest.raises(bom.LDrawModelError) as caught,
+    ):
         bom.bill_of_materials(text=model.format("x"))
-    assert str(caught.value) == message.format("x")
+    require(
+        str(caught.value) == message.format("x"),
+        f"a short token is named whole: {str(caught.value)!r}",
+    )
 
-    with pytest.raises(bom.LDrawModelError) as caught:
+    with (
+        control("a long token is refused"),
+        pytest.raises(bom.LDrawModelError) as caught,
+    ):
         bom.bill_of_materials(text=model.format("x" * LONG))
     text = str(caught.value)
-    assert text.startswith(message.split("{}")[0] + "x"), "the refusal changed shape"
+    require(
+        text.startswith(message.split("{}")[0] + "x"), "the refusal keeps its shape"
+    )
     assert len(text) <= ECHO_LIMIT, f"the refusal is {len(text)} characters"

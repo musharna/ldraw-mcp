@@ -12,7 +12,9 @@ from a reference written here, independently of the code under test.
 Bugs this fuzz reproduces stay below as strict xfails. Each one first runs a
 positive control on the valid path. Then it asserts the behaviour the
 contract promises, so the xfail flips to a failure on the day the bug is
-fixed.
+fixed. Each mark names the exception the bug raises (`raises=`), and each
+control runs through `xfail_controls`, so a broken control or an unrelated
+error fails the run instead of passing for the bug.
 
 Nothing here reaches the network or a real Blender. `urlopen` is replaced by a
 double. Blender is a real executable stand-in that writes views and prints
@@ -33,6 +35,7 @@ import sys
 import tempfile
 import threading
 import zipfile
+import zlib
 from collections import Counter
 from pathlib import Path
 from unittest import mock
@@ -41,6 +44,7 @@ import pytest
 from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 from mcp.client import Client
+from xfail_controls import control, require
 
 from ldraw_mcp import bom, server, setup_cli
 from ldraw_mcp import render as ldraw_render
@@ -265,6 +269,7 @@ def _counted_as_a_text_file_reads_it(text: str) -> list[tuple[str, int, int]]:
 
 @pytest.mark.xfail(
     strict=True,
+    raises=AssertionError,
     reason="bom._split_sections splits with str.splitlines(), which also breaks at "
     "VT/FF/FS/GS/RS/NEL/U+2028/U+2029, so a part hidden in a comment is counted",
 )
@@ -273,14 +278,16 @@ def test_a_line_break_that_ldraw_does_not_have_hides_nothing_in_a_comment():
         return f"0 a note{sep}{_line(4, '3002.dat')}\n{_line(4, '3001.dat')}\n"
 
     # Positive control: after a real line break the part IS a part.
-    assert _rows(bom.bill_of_materials(text=model("\n"))) == [
-        ("3001.dat", 4, 1),
-        ("3002.dat", 4, 1),
-    ]
-    assert _counted_as_a_text_file_reads_it(model("\n")) == [
-        ("3001.dat", 4, 1),
-        ("3002.dat", 4, 1),
-    ]
+    both = [("3001.dat", 4, 1), ("3002.dat", 4, 1)]
+    with control("both parts are counted after a real line break"):
+        require(
+            _rows(bom.bill_of_materials(text=model("\n"))) == both,
+            "bill_of_materials counts both parts",
+        )
+        require(
+            _counted_as_a_text_file_reads_it(model("\n")) == both,
+            "the reference counts both parts",
+        )
     disagree = [
         sep
         for sep in _NOT_LDRAW_LINE_BREAKS
@@ -292,6 +299,7 @@ def test_a_line_break_that_ldraw_does_not_have_hides_nothing_in_a_comment():
 
 @pytest.mark.xfail(
     strict=True,
+    raises=AssertionError,
     reason="bill_of_materials(text=...) keeps a leading U+FEFF, so the first line "
     "reads as '\\ufeff1' and its part is dropped; the same bytes by path count it",
 )
@@ -302,8 +310,12 @@ def test_inline_text_with_a_byte_order_mark_counts_like_the_file_it_came_from(tm
     path = tmp_path / "m.ldr"
     path.write_bytes(data)
     # Positive control: the file is read as utf-8-sig and counts both parts.
-    by_path = bom.bill_of_materials(path=path)
-    assert _rows(by_path) == [("3001.dat", 4, 1), ("3002.dat", 4, 1)]
+    with control("the file with a BOM counts both parts by path"):
+        by_path = bom.bill_of_materials(path=path)
+        require(
+            _rows(by_path) == [("3001.dat", 4, 1), ("3002.dat", 4, 1)],
+            "both parts are counted",
+        )
     # The text a client gets from reading that file as plain UTF-8.
     inline = bom.bill_of_materials(text=data.decode("utf-8"))
     assert _rows(inline) == _rows(by_path)
@@ -370,25 +382,36 @@ GLITTER = "MATERIAL GLITTER VALUE #FFFFFF ALPHA 128 FRACTION 0.1 VFRACTION 0.2 S
 
 @pytest.mark.xfail(
     strict=True,
+    raises=AssertionError,
     reason="bom.parse_ldconfig looks for VALUE/ALPHA anywhere on the line, so a "
     "MATERIAL clause's own VALUE/ALPHA stands in for a colour's missing one",
 )
 def test_a_material_clause_does_not_lend_its_value_or_alpha_to_the_colour():
-    # Positive control: with its own ALPHA first, the colour's own is read.
-    assert bom.parse_ldconfig(f"{OWN} {GLITTER}")[500]["alpha"] == 255
-    # An opaque colour (no ALPHA of its own) with translucent glitter.
     opaque = OWN.replace(" ALPHA 255", "")
-    assert bom.parse_ldconfig(f"{opaque} {GLITTER}")[500]["alpha"] is None
-    # No VALUE of its own is refused, as it is without the clause.
     no_value = opaque.replace(" VALUE #C91A09", "")
-    with pytest.raises(bom.LDrawLibraryError, match="without CODE and VALUE"):
-        bom.parse_ldconfig(no_value)
-    with pytest.raises(bom.LDrawLibraryError, match="without CODE and VALUE"):
-        bom.parse_ldconfig(f"{no_value} {GLITTER}")
+    with control("a colour's own ALPHA is read; no VALUE is refused"):
+        # Positive control: with its own ALPHA first, the colour's own is read.
+        require(
+            bom.parse_ldconfig(f"{OWN} {GLITTER}")[500]["alpha"] == 255,
+            "a colour's own ALPHA wins over its MATERIAL clause's",
+        )
+        # No VALUE of its own is refused without the clause.
+        with pytest.raises(bom.LDrawLibraryError, match="without CODE and VALUE"):
+            bom.parse_ldconfig(no_value)
+    # An opaque colour (no ALPHA of its own) with translucent glitter.
+    assert bom.parse_ldconfig(f"{opaque} {GLITTER}")[500]["alpha"] is None
+    # No VALUE of its own is refused with the clause too, not lent its VALUE.
+    try:
+        lent = bom.parse_ldconfig(f"{no_value} {GLITTER}")
+    except bom.LDrawLibraryError as exc:
+        require("without CODE and VALUE" in str(exc), f"the refusal says why: {exc}")
+    else:
+        raise AssertionError(f"the MATERIAL clause lent its VALUE: {lent}")
 
 
 @pytest.mark.xfail(
     strict=True,
+    raises=UnicodeDecodeError,
     reason="bom._colours_cached reads LDConfig.ldr with no decode handling, so a "
     "non-UTF-8 byte escapes load_colours as a bare UnicodeDecodeError naming no file",
 )
@@ -397,7 +420,11 @@ def test_a_non_utf8_ldconfig_is_refused_as_a_library_error_naming_the_file(tmp_p
     (tmp_path / "LDConfig.ldr").write_text(line, encoding="utf-8")
     bom._colours_cached.cache_clear()
     # Positive control: the same colour in UTF-8 is read.
-    assert bom.load_colours(tmp_path)[4]["name"] == "Caf\u00e9_Red"
+    with control("the colour in UTF-8 is read"):
+        require(
+            bom.load_colours(tmp_path)[4]["name"] == "Caf\u00e9_Red",
+            "the UTF-8 name is read whole",
+        )
     (tmp_path / "LDConfig.ldr").write_bytes(line.encode("latin-1"))
     os.utime(tmp_path / "LDConfig.ldr", ns=(1, 1))  # a new cache key
     with pytest.raises(bom.LDrawLibraryError, match="LDConfig.ldr"):
@@ -501,17 +528,21 @@ def test_any_text_after_the_prefix_is_a_report_or_a_render_error(rest):
 
 @pytest.mark.xfail(
     strict=True,
+    raises=AssertionError,
     reason="render._read_report catches only ValueError around json.loads, so a "
     "deeply nested report line escapes as RecursionError, not LDrawRenderError",
 )
 def test_a_deeply_nested_report_line_is_refused_as_a_render_error():
     # Positive control: a shallow wrong shape is refused by name.
-    with pytest.raises(ldraw_render.LDrawRenderError, match="out of step"):
+    with (
+        control("a shallow wrong shape is refused by name"),
+        pytest.raises(ldraw_render.LDrawRenderError, match="out of step"),
+    ):
         ldraw_render._read_report(ldraw_render.REPORT_PREFIX + "[[[]]]")
     deep = ldraw_render.REPORT_PREFIX + "[" * 100_000 + "]" * 100_000
     raised = _on_a_thread_with_a_small_stack(lambda: ldraw_render._read_report(deep))
     assert isinstance(raised, ldraw_render.LDrawRenderError), repr(raised)
-    assert "out of step" in str(raised)
+    require("out of step" in str(raised), f"the refusal says why: {raised}")
 
 
 def _on_a_thread_with_a_small_stack(call) -> BaseException | None:
@@ -600,6 +631,7 @@ def test_a_real_child_process_report_reaches_the_caller_exactly(missing, noise):
 
 @pytest.mark.xfail(
     strict=True,
+    raises=UnicodeDecodeError,
     reason="render_ldraw_report runs Blender with text=True (strict locale decode), "
     "so one non-UTF-8 byte in Blender's output discards a finished render with "
     "UnicodeDecodeError",
@@ -610,8 +642,12 @@ def test_one_byte_blender_cannot_decode_does_not_discard_a_finished_render(tmp_p
     program = _stand_in(tmp_path)
     report = _report_line([], []).encode() + b"\n"
     # Positive control: the same output with the name in UTF-8 renders.
-    ok = _render_with(program, model, b"Missing file caf\xc3\xa9.dat\n" + report)
-    assert ok.missing_files == () and Path(ok.png).is_file()
+    with control("the same output with the name in UTF-8 renders"):
+        ok = _render_with(program, model, b"Missing file caf\xc3\xa9.dat\n" + report)
+        require(
+            ok.missing_files == () and Path(ok.png).is_file(),
+            "the UTF-8 run renders with nothing missing",
+        )
     # A name from an old Latin-1 model, echoed by the importer.
     again = _render_with(program, model, b"Missing file caf\xe9.dat\n" + report)
     assert again.missing_files == ()
@@ -741,33 +777,47 @@ def test_a_damaged_archive_the_installers_recognise_is_refused_with_the_manual_s
     assert MANUAL_STEP in log
 
 
-_ESCAPES = pytest.mark.xfail(
-    strict=True,
-    reason="setup_cli catches only (BadZipFile, ValueError, OSError) around "
-    "extraction; zipfile raises RuntimeError / NotImplementedError / zlib.error "
-    "for these members, which escape as a traceback",
-)
+# What zipfile raises for each member, which setup_cli does not catch.
+ESCAPES_AS = {
+    "encrypted member": RuntimeError,
+    "compression method 99": NotImplementedError,
+    "deflate stream that does not decode": zlib.error,
+}
+_ESCAPES = [
+    pytest.param(
+        damage,
+        id=damage,
+        marks=pytest.mark.xfail(
+            strict=True,
+            raises=ESCAPES_AS[damage],
+            reason="setup_cli catches only (BadZipFile, ValueError, OSError) around "
+            f"extraction; zipfile raises {ESCAPES_AS[damage].__name__} for this "
+            "member, which escapes as a traceback",
+        ),
+    )
+    for damage in DAMAGE_THAT_ESCAPES
+]
 
 
-@_ESCAPES
-@pytest.mark.parametrize("damage", DAMAGE_THAT_ESCAPES)
+@pytest.mark.parametrize("damage", _ESCAPES)
 def test_a_library_archive_whose_member_cannot_be_read_is_a_logged_failure(
     damage, tmp_path
 ):
     good = _zip(LIBRARY_ZIP)
-    assert _install_library(tmp_path / "good", good)[0] is True  # positive control
+    with control("the intact library archive installs"):
+        require(_install_library(tmp_path / "good", good)[0] is True, "installed")
     ok, log = _install_library(tmp_path / "lib", DAMAGE_THAT_ESCAPES[damage](good))
     assert ok is False
     assert "[ldraw] refusing the downloaded archive: " in log
 
 
-@_ESCAPES
-@pytest.mark.parametrize("damage", DAMAGE_THAT_ESCAPES)
+@pytest.mark.parametrize("damage", _ESCAPES)
 def test_an_addon_archive_whose_member_cannot_be_read_is_a_logged_failure(
     damage, tmp_path
 ):
     good = _zip(ADDON_ZIP)
-    assert _install_addon(tmp_path / "good", good)[0] is True  # positive control
+    with control("the intact addon archive installs"):
+        require(_install_addon(tmp_path / "good", good)[0] is True, "installed")
     ok, log = _install_addon(tmp_path / "addons", DAMAGE_THAT_ESCAPES[damage](good))
     assert ok is False
     assert "[addon] refusing the downloaded archive: " in log
@@ -776,6 +826,7 @@ def test_an_addon_archive_whose_member_cannot_be_read_is_a_logged_failure(
 
 @pytest.mark.xfail(
     strict=True,
+    raises=zlib.error,
     reason="ldraw-mcp-setup ends in a zlib.error traceback, not exit 1 with "
     "'see messages above', when complete.zip holds a deflate stream that does not decode",
 )
@@ -801,11 +852,15 @@ def test_setup_with_an_undecodable_library_archive_exits_1_with_its_message(tmp_
 
     good = _zip(LIBRARY_ZIP)
     # Positive control: a damage it recognises exits 1 with the summary line.
-    code, log = run(_flip_crc(good), "crc")
-    assert code == 1
-    assert log.endswith(
-        "Setup finished with warnings — see messages above for manual steps.\n"
-    )
+    with control("a damage setup recognises exits 1 with the summary line"):
+        code, log = run(_flip_crc(good), "crc")
+        require(code == 1, f"exit 1, not {code}")
+        require(
+            log.endswith(
+                "Setup finished with warnings — see messages above for manual steps.\n"
+            ),
+            "the summary line ends the log",
+        )
     code, log = run(_break_first_deflate_stream(good), "deflate")
     assert code == 1
     assert log.endswith(

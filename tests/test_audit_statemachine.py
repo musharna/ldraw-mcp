@@ -19,7 +19,10 @@ The lifecycles:
 Every network call goes to a spy that serves bytes from memory; every install
 target is under `tmp_path`; no Blender is started (the one subprocess is a
 spy). Tests marked xfail(strict=True) reproduce a bug found by this audit; the
-positive control in each runs first and passes.
+positive control in each runs first and passes. The assertion naming the bug
+is the only plain `assert` in each and the mark says `raises=AssertionError`;
+every control goes through `xfail_controls`, so a broken one fails the run
+instead of passing for the bug.
 """
 
 import asyncio
@@ -37,6 +40,7 @@ import blender_fake
 import pytest
 from mcp.client import Client
 from PIL import Image
+from xfail_controls import control, require
 
 from ldraw_mcp import bom, server, setup_cli
 from ldraw_mcp import render as ldraw_render
@@ -172,6 +176,7 @@ def test_a_failed_download_leaves_nothing_a_retry_mistakes_for_an_install(
 
 @pytest.mark.xfail(
     strict=True,
+    raises=AssertionError,
     reason="setup_cli.install_ldraw_library: an extraction that fails after "
     "parts/ exists leaves a half library that the next run skips as present "
     "and reports 'Setup complete'",
@@ -182,19 +187,26 @@ def test_a_library_extraction_that_failed_part_way_is_not_present_on_retry(
     lib = home / ".ldraw"
     net = Network(monkeypatch, library=LIBRARY_ZIP_BREAKS)
     # Positive control: the first run sees the failure and says so.
-    assert _setup(monkeypatch, "--skip-addon") == 1
-    assert net.urls == [LIBRARY_URL]
-    out = capsys.readouterr().out
-    assert (
-        f"[ldraw] refusing the downloaded archive: [Errno 17] File exists: '{lib / 'parts' / 'x'}'\n"
-        in out
-    )
-    assert (lib / "parts" / "3001.dat").exists()  # what the failure left behind
-    assert not (lib / "parts" / "x" / "y.dat").exists()
+    with control("the first run sees the failure and says so"):
+        require(_setup(monkeypatch, "--skip-addon") == 1, "the first run exits 1")
+        require(net.urls == [LIBRARY_URL], f"one download: {net.urls}")
+        out = capsys.readouterr().out
+        require(
+            f"[ldraw] refusing the downloaded archive: [Errno 17] File exists: '{lib / 'parts' / 'x'}'\n"
+            in out,
+            f"the refusal is logged: {out!r}",
+        )
+        require(
+            (lib / "parts" / "3001.dat").exists(), "the failure left a half library"
+        )
+        require(
+            not (lib / "parts" / "x" / "y.dat").exists(), "the break is where planned"
+        )
 
     # The retry, against the same broken archive, must not end in success:
     # nothing has made the library whole since the run that failed.
-    code = _setup(monkeypatch, "--skip-addon")
+    with control("the retry runs to an exit code"):
+        code = _setup(monkeypatch, "--skip-addon")
     out = capsys.readouterr().out
     assert code == 1, out
 
@@ -204,6 +216,7 @@ def test_a_library_extraction_that_failed_part_way_is_not_present_on_retry(
 
 @pytest.mark.xfail(
     strict=True,
+    raises=AssertionError,
     reason="setup_cli.install_importldraw_addon: the addon in ANY detected "
     "Blender skips the install for ALL of them, so a newly added Blender "
     "version never gets it and setup reports success",
@@ -216,23 +229,34 @@ def test_a_blender_version_added_after_the_install_gets_the_addon(
     net = Network(monkeypatch)
 
     # Positive control: the first run installs into the one version there is.
-    assert _setup(monkeypatch, "--skip-library") == 0
-    assert net.urls == [setup_cli.IMPORTLDRAW_LATEST_API, ASSET_URL]
-    assert (v41 / "io_scene_importldraw" / "__init__.py").read_bytes() == b"# addon\n"
+    with control("the first run installs into the one version there is"):
+        require(_setup(monkeypatch, "--skip-library") == 0, "the first run exits 0")
+        require(
+            net.urls == [setup_cli.IMPORTLDRAW_LATEST_API, ASSET_URL],
+            f"one release query, one download: {net.urls}",
+        )
+        require(
+            (v41 / "io_scene_importldraw" / "__init__.py").read_bytes() == b"# addon\n",
+            "the addon is in 4.1",
+        )
     capsys.readouterr()
 
     # Blender 4.2 is installed and launched; setup is run again.
     v42 = _addons(home, "4.2")
     v42.parent.mkdir(parents=True)
-    assert setup_cli.detect_blender_addon_dirs() == [v41, v42]
-    code = _setup(monkeypatch, "--skip-library")
+    with control("setup runs again with both versions detected"):
+        require(
+            setup_cli.detect_blender_addon_dirs() == [v41, v42], "both are detected"
+        )
+        code = _setup(monkeypatch, "--skip-library")
     out = capsys.readouterr().out
-    assert code == 0
+    require(code == 0, f"the second run exits 0, not {code}: {out}")
     assert (v42 / "io_scene_importldraw" / "__init__.py").exists(), out
 
 
 @pytest.mark.xfail(
     strict=True,
+    raises=AssertionError,
     reason="setup_cli.install_importldraw_addon: an extraction that fails "
     "part-way leaves io_scene_importldraw/ behind, and the next run skips it "
     "as installed and reports 'Setup complete'",
@@ -246,17 +270,23 @@ def test_an_addon_extraction_that_failed_part_way_is_not_installed_on_retry(
     net = Network(monkeypatch, addon=ADDON_ZIP_BREAKS)
 
     # Positive control: the first run sees the failure and says so.
-    assert _setup(monkeypatch, "--skip-library") == 1
-    out = capsys.readouterr().out
-    assert (
-        f"[addon] refusing the downloaded archive: [Errno 17] File exists: '{dest / 'x'}'\n"
-        in out
-    )
-    assert net.urls == [setup_cli.IMPORTLDRAW_LATEST_API, ASSET_URL]
-    assert dest.is_dir()  # what the failure left behind
+    with control("the first run sees the failure and says so"):
+        require(_setup(monkeypatch, "--skip-library") == 1, "the first run exits 1")
+        out = capsys.readouterr().out
+        require(
+            f"[addon] refusing the downloaded archive: [Errno 17] File exists: '{dest / 'x'}'\n"
+            in out,
+            f"the refusal is logged: {out!r}",
+        )
+        require(
+            net.urls == [setup_cli.IMPORTLDRAW_LATEST_API, ASSET_URL],
+            f"one release query, one download: {net.urls}",
+        )
+        require(dest.is_dir(), "the failure left a half addon")
 
     # Same broken release, run again: nothing has completed the addon.
-    code = _setup(monkeypatch, "--skip-library")
+    with control("the retry runs to an exit code"):
+        code = _setup(monkeypatch, "--skip-library")
     out = capsys.readouterr().out
     assert code == 1, out
 
@@ -610,6 +640,7 @@ def test_a_request_is_refused_in_order_and_blender_starts_only_when_all_pass(
 
 @pytest.mark.xfail(
     strict=True,
+    raises=AssertionError,
     reason="render.check_render_request accepts a Fraction azimuth: Blender is "
     "started with --azimuths=1/3, and blender_script's float() rejects it only "
     "after the import, as a late LDrawRenderError",
@@ -622,18 +653,28 @@ def test_an_azimuth_blender_cannot_parse_is_refused_before_blender_starts(
 
     # Positive control: a float azimuth renders, and the stand-in read it
     # back through blender_script's own parser as the same angle.
-    result = ldraw_render.render_ldraw_report(
-        _model(tmp_path),
-        str(tmp_path / "a.png"),
-        azimuths=[1 / 3],
-        samples=1,
-        resolution=64,
-    )
-    assert result == ldraw_render.RenderResult(str(tmp_path / "a.png"), ())
-    assert len(blender.calls) == 1
-    assert blender.azimuths_as_blender_reads(blender.calls[0][0]) == [1 / 3]
+    with control("a float azimuth renders and reads back as the same angle"):
+        result = ldraw_render.render_ldraw_report(
+            _model(tmp_path),
+            str(tmp_path / "a.png"),
+            azimuths=[1 / 3],
+            samples=1,
+            resolution=64,
+        )
+        require(
+            result == ldraw_render.RenderResult(str(tmp_path / "a.png"), ()),
+            f"the float render's result: {result}",
+        )
+        require(len(blender.calls) == 1, f"one Blender call: {blender.calls}")
+        require(
+            blender.azimuths_as_blender_reads(blender.calls[0][0]) == [1 / 3],
+            "Blender reads the same angle",
+        )
     # The stand-in's parse rejects the text a Fraction is sent as.
-    with pytest.raises(ValueError, match="could not convert string to float: '1/3'"):
+    with (
+        control("the stand-in's parse rejects '1/3'"),
+        pytest.raises(ValueError, match="could not convert string to float: '1/3'"),
+    ):
         blender.azimuths_as_blender_reads(
             ["blender", "--", "--ldr", "m", "--out", "p", "--azimuths=1/3"]
         )
@@ -654,8 +695,8 @@ def test_an_azimuth_blender_cannot_parse_is_refused_before_blender_starts(
     assert len(blender.calls) == 1, (
         f"Blender started for a request it must reject; the caller got {outcome!r}"
     )
-    assert type(outcome) is ValueError
-    assert "azimuth" in str(outcome)
+    require(type(outcome) is ValueError, f"refused as ValueError: {outcome!r}")
+    require("azimuth" in str(outcome), f"the refusal names the azimuth: {outcome}")
 
 
 # ---------------------------------------------------------------- check_renderer status
@@ -665,7 +706,8 @@ def _check_renderer():
     async def go():
         async with Client(server.mcp) as client:
             result = await client.call_tool("check_renderer", {})
-        assert not result.is_error
+        # Not the bug any xfail below names: a failure, never an xfail.
+        require(not result.is_error, f"check_renderer answered: {result.content}")
         return "".join(b.text for b in result.content)
 
     return asyncio.run(go())
@@ -730,6 +772,7 @@ def test_check_renderer_reports_each_state_of_each_piece(
 
 @pytest.mark.xfail(
     strict=True,
+    raises=AssertionError,
     reason="server.check_renderer: with LDRAW_MCP_DISABLE=1 and both pieces "
     "found it reports 'available: False' and gives no reason, though its job "
     "is to say why not",
@@ -739,13 +782,24 @@ def test_check_renderer_says_why_when_the_disable_switch_is_the_reason(monkeypat
     monkeypatch.setenv("LDRAW_LIBRARY_PATH", str(FIXTURE_LIBRARY))
     monkeypatch.delenv("LDRAW_MCP_DISABLE", raising=False)
     # Positive control: everything there, switch off.
-    assert _check_renderer() == (
-        f"blender: {sys.executable}\nldraw library: {FIXTURE_LIBRARY}\navailable: True"
-    )
+    with control("everything there, switch off: available"):
+        require(
+            _check_renderer()
+            == (
+                f"blender: {sys.executable}\nldraw library: {FIXTURE_LIBRARY}\n"
+                "available: True"
+            ),
+            "both pieces found, available",
+        )
     monkeypatch.setenv("LDRAW_MCP_DISABLE", "1")
-    report = _check_renderer()
-    assert report.startswith(
-        f"blender: {sys.executable}\nldraw library: {FIXTURE_LIBRARY}\navailable: False"
+    with control("check_renderer answers with the switch on"):
+        report = _check_renderer()
+    require(
+        report.startswith(
+            f"blender: {sys.executable}\nldraw library: {FIXTURE_LIBRARY}\n"
+            "available: False"
+        ),
+        f"both pieces found, not available: {report!r}",
     )
     # The one thing that made it unavailable is named.
     assert "LDRAW_MCP_DISABLE" in report, report

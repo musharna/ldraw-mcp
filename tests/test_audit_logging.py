@@ -246,11 +246,17 @@ def test_setup_sends_and_prints_no_credential_from_the_environment(
 ):
     """The setup talks to GitHub and library.ldraw.org unauthenticated. A
     token in the environment (as on any CI runner or developer shell) must
-    not be attached to those requests - the download URL comes from the API
-    response, so a header would go wherever that points - nor be printed."""
+    not be put into the requests setup_cli builds - the download URL comes
+    from the API response, so a header would go wherever that points - nor
+    be printed.
+
+    Scope: the headers setup_cli.py itself constructs, compared whole, and
+    its whole output. Proxy credentials are out of scope: setup_cli never
+    reads HTTPS_PROXY, and the `Proxy-authorization` header is added by the
+    stdlib's ProxyHandler inside the real opener, which `_Net` replaces, so
+    nothing here could observe it."""
     for name in ("GITHUB_TOKEN", "GH_TOKEN", "LDRAW_MCP_TOKEN"):
         monkeypatch.setenv(name, TOKEN)
-    monkeypatch.setenv("HTTPS_PROXY", f"http://user:{TOKEN}@proxy.invalid:8080")
     net = _Net(monkeypatch)
     addons = tmp_path / "blender" / "4.2" / "scripts" / "addons"
     library = tmp_path / "ldraw"
@@ -262,6 +268,7 @@ def test_setup_sends_and_prints_no_credential_from_the_environment(
     assert (addons / "io_scene_importldraw" / "__init__.py").is_file()
     assert (library / "parts" / "3001.dat").is_file()
 
+    # Compared whole, so a printed token (or anything else added) fails it.
     out = capsys.readouterr().out
     assert out == (
         QUERYING
@@ -272,7 +279,6 @@ def test_setup_sends_and_prints_no_credential_from_the_environment(
         + "[ldraw] unzipping (0 MB) ...\n"
         + f"[ldraw] installed at {library}\n"
     )
-    assert TOKEN not in out
 
     (api, api_kw), (asset, asset_kw), (lib, lib_kw) = net.calls
     assert (api.full_url, api.header_items()) == (

@@ -31,6 +31,7 @@ import os
 import struct
 import sys
 import tempfile
+import threading
 import zipfile
 from collections import Counter
 from pathlib import Path
@@ -508,8 +509,35 @@ def test_a_deeply_nested_report_line_is_refused_as_a_render_error():
     with pytest.raises(ldraw_render.LDrawRenderError, match="out of step"):
         ldraw_render._read_report(ldraw_render.REPORT_PREFIX + "[[[]]]")
     deep = ldraw_render.REPORT_PREFIX + "[" * 100_000 + "]" * 100_000
-    with pytest.raises(ldraw_render.LDrawRenderError, match="out of step"):
-        ldraw_render._read_report(deep)
+    raised = _on_a_thread_with_a_small_stack(lambda: ldraw_render._read_report(deep))
+    assert isinstance(raised, ldraw_render.LDrawRenderError), repr(raised)
+    assert "out of step" in str(raised)
+
+
+def _on_a_thread_with_a_small_stack(call) -> BaseException | None:
+    """What `call` raises on a thread with a 2 MiB stack.
+
+    Python 3.11-3.13 refuse deep JSON at the recursion limit, whatever the
+    stack. 3.14 refuses it only when the C stack runs out, so on a host with a
+    large stack 100k levels parse, and the bug's outcome depended on the host
+    (it passed on CI's 3.14 and failed here). A fixed stack makes the nesting
+    deeper than the stack on every host and version."""
+    raised: list[BaseException | None] = [None]
+
+    def run():
+        try:
+            call()
+        except BaseException as exc:  # noqa: BLE001 - handed back to the test
+            raised[0] = exc
+
+    old = threading.stack_size(2 * 1024 * 1024)
+    try:
+        worker = threading.Thread(target=run)
+        worker.start()
+    finally:
+        threading.stack_size(old)
+    worker.join()
+    return raised[0]
 
 
 # ===================================== what a real Blender process prints back

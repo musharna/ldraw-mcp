@@ -250,25 +250,15 @@ def spied_blender(monkeypatch, tmp_path):
 
 def _blender_reads(script, monkeypatch, cmd):
     """The azimuths blender_script.py's main() would render, read from `cmd`
-    by its own parse_args and the `float()` main() applies to each; a token
-    float() rejects comes back as the token itself."""
+    by its own parse_args, which converts each to degrees; a command line it
+    refuses comes back as `exit <code>`, so a mismatch reads as one."""
     monkeypatch.setattr(sys, "argv", cmd)
-    tokens = script.parse_args().azimuths.split(",")
-    read = []
-    for token in tokens:
-        try:
-            read.append(float(token))
-        except ValueError:
-            read.append(token)
-    return read
+    try:
+        return list(script.parse_args().azimuths)
+    except SystemExit as exc:
+        return f"exit {exc.code}"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="check_render_request accepts a Fraction azimuth (numbers.Real), "
-    "render formats it as '1/3', and Blender's float() rejects it after import",
-)
 def test_a_fraction_azimuth_reaches_blender_as_a_number_it_can_read(
     spied_blender, monkeypatch
 ):

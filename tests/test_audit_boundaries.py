@@ -203,7 +203,7 @@ def test_an_empty_or_trailing_azimuth_is_refused_before_blender(spied_blender):
 def _views_blender_script_renders(monkeypatch, tmp_path, cmd):
     """Run the real blender_script.main, in-process against the fake Blender,
     on the argument list render.py built; the number of views it rendered, or
-    the error it raised."""
+    the error it raised (an argv it refuses exits 2)."""
     fake = blender_fake.FakeBlender(
         monkeypatch,
         meshes=[blender_fake.obj("MESH", blender_fake.Matrix())],
@@ -217,17 +217,11 @@ def _views_blender_script_renders(monkeypatch, tmp_path, cmd):
     monkeypatch.setattr(sys, "argv", ["blender", *cmd[1:]])
     try:
         script.main()
-    except ValueError as exc:
+    except (ValueError, SystemExit) as exc:
         return exc
     return sum(1 for entry in fake.journal if entry[0] == "render")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=Bug,
-    reason="render.check_render_request accepts a Fraction azimuth, but render.py "
-    "sends str(Fraction(1, 2)) == '1/2' and Blender's float() cannot parse it",
-)
 def test_every_azimuth_check_render_request_accepts_is_one_blender_can_read(
     spied_blender, monkeypatch, tmp_path
 ):

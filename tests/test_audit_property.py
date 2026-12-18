@@ -534,7 +534,9 @@ def hooked_locate():
         fake = blender_fake.FakeBlender(mp)
         script = blender_fake.load(mp, bpy=fake.bpy, addon_utils=fake.addon_utils)
         with tempfile.TemporaryDirectory() as td:
-            missing, refused = script.watch_file_lookups(fake.addon, td)
+            # The library beside the model's folder, as render.py passes it.
+            library = os.path.join(os.path.dirname(td), "ldraw")
+            missing, refused = script.watch_file_lookups(fake.addon, td, library)
             yield fake.FileSystem.locate, missing, refused
     finally:
         mp.undo()
@@ -715,11 +717,6 @@ def test_a_render_request_reaches_blender_as_asked(azimuths, samples, resolution
                 assert im.size == (200 * len(azimuths), 200)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=ldraw_render.LDrawRenderError,
-    reason="render.check_render_request accepts a Fraction azimuth (numbers.Real), render_ldraw_report sends str() = '1/2', blender_script's float() rejects it and the render fails",
-)
 def test_every_azimuth_check_render_request_accepts_reaches_blender(tmp_path):
     with blender(tmp_path) as double:
         out = str(tmp_path / "out.png")

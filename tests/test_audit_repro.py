@@ -744,7 +744,7 @@ def test_the_same_model_renders_to_the_same_png_bytes_in_every_process(tmp_path)
 
 def _blender_views(monkeypatch, argv: list[str]):
     """blender_script.main run on `argv` against a fake Blender: where the
-    camera stood for each view, or the error main() raised."""
+    camera stood for each view, or the error (or argparse exit) main() raised."""
     fake = FakeBlender(monkeypatch, meshes=[obj("MESH", Matrix())])
     script = blender_fake.load(
         monkeypatch,
@@ -758,15 +758,11 @@ def _blender_views(monkeypatch, argv: list[str]):
         script.main()
     except ValueError as exc:
         return f"ValueError: {exc}"
+    except SystemExit as exc:
+        return f"exit {exc.code}"
     return [j[2]["location"] for j in fake.journal if j[0] == "render"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="render.render_ldraw_report accepts a Fraction azimuth but passes "
-    "str() of it ('1/2') to Blender, whose float() parse rejects it",
-)
 def test_an_accepted_azimuth_reaches_blender_as_the_same_angle(tmp_path, monkeypatch):
     model = tmp_path / "m.ldr"
     model.write_text(BRICK)

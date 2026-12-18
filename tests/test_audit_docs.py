@@ -538,13 +538,14 @@ def test_blender_script_defaults_match_what_the_docs_and_render_py_say(monkeypat
     )
     args = script.parse_args()
     assert args.elevation == 22.0  # README: "Elevation is fixed at 22°"
-    assert args.azimuths == "-60,120"  # same default as the tools
+    # parse_args reads azimuths as degrees; the default is the tools' default
+    assert args.azimuths == [-60.0, 120.0]
     assert args.samples == 32  # docstring: [--samples 32]
     assert args.ldraw_dir == str(Path.home() / ".ldraw")  # "(default ~/.ldraw)"
-    assert ldraw_render.DEFAULT_AZIMUTHS == tuple(
-        float(a) for a in args.azimuths.split(",")
-    )
-    assert server.render_ldraw_file.__wrapped__.__defaults__[0] == args.azimuths
+    assert ldraw_render.DEFAULT_AZIMUTHS == tuple(args.azimuths)
+    tool_default = server.render_ldraw_file.__wrapped__.__defaults__[0]
+    assert tool_default == "-60,120"
+    assert [float(a) for a in tool_default.split(",")] == args.azimuths
     # render.py: "These two are exactly 180 degrees apart".
     a, b = ldraw_render.DEFAULT_AZIMUTHS
     assert b - a == 180.0
@@ -552,7 +553,7 @@ def test_blender_script_defaults_match_what_the_docs_and_render_py_say(monkeypat
     monkeypatch.setattr(
         sys, "argv", ["blender", "--", "--ldr", "m", "--out", "o", "--azimuths=-60,120"]
     )
-    assert script.parse_args().azimuths == "-60,120"
+    assert script.parse_args().azimuths == [-60.0, 120.0]
 
 
 def _documented_blender_argv() -> list[str]:
@@ -586,7 +587,7 @@ def test_blender_script_docstring_command_parses(monkeypatch):
     i = joined.index("--azimuths")
     joined[i : i + 2] = ["--azimuths=-60,120"]
     monkeypatch.setattr(sys, "argv", joined)
-    assert script.parse_args().azimuths == "-60,120"
+    assert script.parse_args().azimuths == [-60.0, 120.0]
     monkeypatch.setattr(sys, "argv", words)
     try:
         args = script.parse_args()
@@ -595,7 +596,7 @@ def test_blender_script_docstring_command_parses(monkeypatch):
     assert (args.ldr, args.out, args.azimuths, args.samples) == (
         "model.ldr",
         "/dir/prefix",
-        "-60,120",
+        [-60.0, 120.0],
         32,
     )
 

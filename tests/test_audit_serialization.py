@@ -511,7 +511,7 @@ def test_numbers_cross_blenders_command_line_unchanged(blender_in_process, tmp_p
     )
 
     args = blender_in_process.seen["args"]
-    assert [float(a) for a in args.azimuths.split(",")] == [
+    assert args.azimuths == [
         -60.0,
         120.5,
         -0.25,
@@ -534,13 +534,6 @@ def test_numbers_cross_blenders_command_line_unchanged(blender_in_process, tmp_p
     assert "args" not in blender_in_process.seen
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=render.LDrawRenderError,
-    reason="render.py:351 writes each azimuth with str(); check_render_request "
-    "accepts a Fraction (numbers.Real), whose str() is '1/3', and blender_script's "
-    "float() rejects it inside Blender: the render fails late with a traceback",
-)
 def test_a_fraction_azimuth_is_rendered_or_refused_before_blender(
     blender_in_process, tmp_path
 ):
@@ -557,7 +550,7 @@ def test_a_fraction_azimuth_is_rendered_or_refused_before_blender(
     )
     assert result.missing_files == ()
     args = blender_in_process.seen["args"]
-    assert [float(a) for a in args.azimuths.split(",")] == [float(Fraction(1, 3))]
+    assert args.azimuths == [float(Fraction(1, 3))]
 
 
 @pytest.mark.xfail(

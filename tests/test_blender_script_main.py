@@ -73,7 +73,10 @@ def run(monkeypatch, tmp_path):
     model.mkdir()
     lib = tmp_path / "ldraw"
 
-    def run(references, library=None, meshes=None):
+    def run(
+        references, library=None, meshes=None, *, model=model, lib=lib, azimuths=None
+    ):
+        azimuths = ",".join(str(a) for a in AZIMUTHS) if azimuths is None else azimuths
         fake = FakeBlender(
             monkeypatch,
             references=references,
@@ -90,7 +93,7 @@ def run(monkeypatch, tmp_path):
             "blender", "-b", "-P", "blender_script.py", "--",
             "--ldr", str(model / "m.ldr"),
             "--out", str(tmp_path / "view"),
-            "--azimuths=" + ",".join(str(a) for a in AZIMUTHS),
+            "--azimuths=" + azimuths,
             "--elevation", str(ELEVATION),
             "--samples", "8",
             "--resolution", "64",
@@ -225,3 +228,119 @@ def test_a_model_whose_every_part_is_missing_still_reports_them_before_failing(r
     assert str(ended) == "no mesh objects imported — empty or failed import"
     assert out.text() == _report(["9999.dat", "8888.dat"], []) + "\n"
     assert "render" not in [j[0] for j in fake.journal]
+
+
+# ------------------------------------------- a library inside the model's folder
+
+
+def _home(tmp_path, linked):
+    """A model in a home folder whose LDraw library is `~/.ldraw`: a folder, or
+    a link to where the library really is (a package's folder, another disk)."""
+    home = tmp_path / "home"
+    home.mkdir()
+    store = tmp_path / "store" / "ldraw" if linked else home / ".ldraw"
+    (store / "parts").mkdir(parents=True)
+    (store / "parts" / "3001.dat").write_text("0 brick\n")
+    # ImportLDraw reads unofficial parts straight out of `ldrawunf.zip` when
+    # the library has no `unofficial/` folder, and names each one by a path
+    # through the zip file, as if the zip were a folder.
+    (store / "ldrawunf.zip").write_bytes(b"PK\x05\x06" + bytes(18))
+    if linked:
+        (home / ".ldraw").symlink_to(store)
+    (tmp_path / "secret.ldr").write_text("0 secret\n")
+    (home / "link.ldr").symlink_to(tmp_path / "secret.ldr")
+    (home / "sub.ldr").write_text("0 sub\n")
+    return home
+
+
+@pytest.mark.parametrize(
+    ("linked", "part", "found"),
+    [
+        (True, "3001.dat", ".ldraw/parts/3001.dat"),
+        (False, "u.dat", ".ldraw/ldrawunf.zip/parts/u.dat"),
+    ],
+    ids=["linked-library", "zipped-unofficial-parts"],
+)
+def test_a_library_inside_the_models_folder_is_followed_as_the_library(
+    run, tmp_path, linked, part, found
+):
+    """A model in `~` with the library at `~/.ldraw`: every part the importer
+    found in the library is also under the model's folder, and was checked as
+    a file beside the model. Through a linked library each part "resolved
+    outside the model's directory" and the model was refused; a part in a
+    zipped unofficial library crashed the import with NotADirectoryError
+    (stat through the zip file) before the report was printed. Library files
+    are not checked (CHANGELOG); `bill_of_materials` lists this model."""
+    home = _home(tmp_path, linked)
+    library = {
+        part: str(home / found),
+        "sub.ldr": str(home / "sub.ldr"),
+        "link.ldr": str(home / "link.ldr"),
+    }
+    fake, out, code = run(
+        [part, "sub.ldr", "9999.dat"], library, model=home, lib=home / ".ldraw"
+    )
+    assert code == "returned"
+    assert out.text().splitlines()[0] == _report(["9999.dat"], [])
+    assert [j[0] for j in fake.journal].count("render") == 3
+
+    # Control, same library: a file beside the model that links out of the
+    # model's folder is still refused, and nothing is rendered.
+    fake, out, code = run([part, "link.ldr"], library, model=home, lib=home / ".ldraw")
+    assert code == 3
+    refusal = (
+        "reference 'link.ldr' resolves outside the model's directory; "
+        "refusing to follow it"
+    )
+    assert out.text() == _report([], [refusal]) + "\n"
+    assert "render" not in [j[0] for j in fake.journal]
+
+
+# ------------------------------------------- azimuths as the renderer sends them
+
+
+def test_an_azimuth_the_renderer_accepts_as_a_fraction_is_rendered(run):
+    """`render.check_render_request` accepts any real number of degrees and
+    sends each as `str(a)`: `Fraction(1, 3)` arrives as `1/3`. `float()`
+    refused that inside the render loop, after the import and after every
+    earlier view had rendered, so the call failed as a Blender traceback."""
+    fake, out, code = run(["3001.dat"], azimuths="-60,1/3,-7/2")
+    assert code == "returned"
+    assert out.text().splitlines()[1:] == [
+        f"RENDERED {run.out}_{i}.png" for i in range(3)
+    ]
+    views = [j[2] for j in fake.journal if j[0] == "render"]
+    e = math.radians(ELEVATION)
+    for degrees, view in zip((-60.0, 1 / 3, -3.5), views, strict=True):
+        a = math.radians(degrees)
+        assert view["location"] == pytest.approx(
+            (
+                CENTER[0] + DISTANCE * math.cos(e) * math.cos(a),
+                CENTER[1] + DISTANCE * math.cos(e) * math.sin(a),
+                CENTER[2] + DISTANCE * math.sin(e),
+            ),
+            rel=1e-12,
+        )
+
+
+@pytest.mark.parametrize("azimuths", ["0,x", "0,", "", "0,inf", "0,nan", "1/0"])
+def test_an_azimuth_list_with_a_bad_entry_stops_before_the_import(
+    run, capsys, azimuths
+):
+    """A bad entry was found only in the render loop: the model had been
+    imported, the report printed and each view before it rendered, and the
+    run then ended in a ValueError traceback (or, for `inf`, a math domain
+    error; `nan` rendered a camera at NaN)."""
+    fake, out, code = run(["3001.dat"], azimuths=azimuths)
+    assert code == 2
+    assert fake.journal == []
+    assert out.text() == ""
+    assert capsys.readouterr().err.endswith(
+        f"error: argument --azimuths: {azimuths!r} is not a comma-separated "
+        "list of finite numbers of degrees\n"
+    )
+
+    # Positive control, same test: the default pair renders.
+    fake, out, code = run(["3001.dat"], azimuths="-60,120")
+    assert code == "returned"
+    assert [j[0] for j in fake.journal].count("render") == 2

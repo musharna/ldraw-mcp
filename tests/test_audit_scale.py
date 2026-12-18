@@ -473,7 +473,9 @@ def _hooked(monkeypatch, tmp_path):
     loader = types.ModuleType(ADDON + ".loadldraw.loadldraw")
     loader.FileSystem = FileSystem
     monkeypatch.setitem(sys.modules, loader.__name__, loader)
-    missing, refused = script.watch_file_lookups(types.ModuleType(ADDON), str(tmp_path))
+    missing, refused = script.watch_file_lookups(
+        types.ModuleType(ADDON), str(tmp_path), str(tmp_path.parent / "ldraw")
+    )
     return (lambda name: FileSystem.locate(name)), missing, refused, calls
 
 

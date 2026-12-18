@@ -80,12 +80,6 @@ def fixture_library(monkeypatch):
 BREAK_HOSTILE = ["\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", " ", " "]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="bom._split_sections splits model text with str.splitlines(), which also "
-    "breaks at VT/FF/FS/GS/RS/NEL/U+2028/U+2029, so text inside a comment is "
-    "counted as a part the renderer never draws",
-)
 def test_a_line_breaks_only_at_cr_and_lf(no_library):
     """LDraw lines end at CR, LF or CR LF, and ImportLDraw reads a model with
     `readlines()`, which breaks there and nowhere else. A comment holding a form
@@ -284,21 +278,19 @@ def _blender_command(monkeypatch, tmp_path, azimuths):
 
 
 def _azimuths_blender_reads(monkeypatch, cmd):
-    """The azimuths blender_script.py's main() computes from `cmd`, using the
-    script's own parse_args and the same `float()` its view loop applies."""
+    """The azimuths blender_script.py's main() renders from `cmd`: the list of
+    floats the script's own parse_args reads them into, before the import."""
     script = blender_fake.load(monkeypatch)
     monkeypatch.setattr(sys, "argv", cmd)
     args = script.parse_args()
-    return [float(a) for a in args.azimuths.split(",")]
+    return list(args.azimuths)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="render.check_render_request accepts a Fraction azimuth (numbers.Real) but "
-    "render_ldraw_report sends str(Fraction(1, 2)) == '1/2', which float() in "
-    "blender_script.py cannot parse, so the render fails late inside Blender",
-)
 def test_a_fraction_azimuth_is_refused_or_sent_as_a_number(tmp_path, monkeypatch):
+    """render.check_render_request accepts a Fraction azimuth (numbers.Real)
+    and render_ldraw_report sends str(Fraction(1, 2)) == '1/2'; the script's
+    parse_args reads that as 0.5 before the import, where float() alone could
+    not, and the render used to fail late inside Blender."""
     # Positive control: a float azimuth reaches Blender as a float it parses.
     cmd = _blender_command(monkeypatch, tmp_path, [0.5, -60])
     assert "--azimuths=0.5,-60" in cmd
@@ -355,12 +347,6 @@ PACKAGE = [
 INSTALLED = {"__init__.py": "bl_info = {}\n", "loadldraw/loadldraw.py": "# loader\n"}
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="setup_cli._addon_root_in_zip matches names with endswith('__init__.py'), so "
-    "a member such as 'x__init__.py' is taken as the package root and its bytes are "
-    "installed as the addon's __init__.py, reported as a successful install",
-)
 def test_only_a_real_init_py_marks_the_addon_package(tmp_path, monkeypatch):
     # Positive control: the release layout installs the package and only it.
     assert _install_addon(tmp_path / "good", monkeypatch, _addon_zip(PACKAGE)) == (

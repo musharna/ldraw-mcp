@@ -510,12 +510,6 @@ def test_check_renderer_does_not_call_an_unexecutable_blender_available(
 # ------------------------------------------------------------- bill_of_materials
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=ContractDefect,
-    reason="bill_of_materials looks only in parts/, so a library primitive "
-    "(p/4-4cyli.dat) the renderer finds is listed as not in the library",
-)
 def test_a_library_primitive_is_in_the_library(home, monkeypatch, tmp_path):
     """bill_of_materials documents `parts_not_in_library` as "a part the
     library lacks", the counterpart of the render tools' "could not be found
@@ -574,25 +568,16 @@ def spied_command(home, monkeypatch, tmp_path):
 
 def _azimuths_as_blender_reads_them(monkeypatch, cmd) -> list:
     """The azimuths blender_script.main renders: its own parse_args over the
-    command, then `float()` of each comma-separated value, as main() does. A
-    value float() rejects is kept as its text, so a mismatch reads as one."""
+    command, which converts each to degrees. A command line it refuses comes
+    back as `exit <code>`, so a mismatch reads as one."""
     script = blender_fake.load(monkeypatch)
     monkeypatch.setattr("sys.argv", cmd)
-    values = []
-    for text in script.parse_args().azimuths.split(","):
-        try:
-            values.append(float(text))
-        except ValueError:
-            values.append(text)
-    return values
+    try:
+        return list(script.parse_args().azimuths)
+    except SystemExit as exc:
+        return f"exit {exc.code}"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=ContractDefect,
-    reason="check_render_request accepts a Fraction azimuth, and "
-    "render_ldraw_report writes it as '1/2', which blender_script's float() rejects",
-)
 def test_every_azimuth_the_request_check_accepts_is_one_blender_can_read(
     spied_command, monkeypatch, tmp_path
 ):

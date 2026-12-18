@@ -345,11 +345,6 @@ def test_an_ldconfig_line_parses_to_one_normalised_entry():
 EMPTY_COLOUR = "empty colour query; give a code or part of a name"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="bom.lookup_colour: a query of only separators ('_', '-') squashes to '' "
-    "and returns all 322 colours instead of the empty-query refusal",
-)
 @pytest.mark.parametrize("query", ["_", " - "])
 def test_a_query_of_only_separators_is_refused_like_a_blank_one(query):
     # Positive control: a real name is answered.
@@ -605,7 +600,7 @@ def test_render_tool_returns_the_picture_then_the_missing_files_warning(spy):
 
 # The real `subprocess.run` starts this in Blender's place. It parses its
 # command line with blender_script.parse_args itself - the parser Blender
-# runs - and converts the azimuths the way blender_script.main does, so the
+# runs, which also converts the azimuths to degrees - so the
 # test reads what the render script would actually receive. `bpy` is an empty
 # module: nothing of Blender is imported.
 STAND_IN = """\
@@ -617,7 +612,7 @@ from ldraw_mcp import blender_script
 
 plan = json.loads(Path(sys.argv[0]).with_suffix(".json").read_text())
 args = blender_script.parse_args()
-azimuths = [float(a) for a in args.azimuths.split(",")]
+azimuths = args.azimuths  # parse_args reads them as degrees
 seen = {
     "ldr": args.ldr,
     "azimuths": azimuths,
@@ -694,11 +689,6 @@ def test_the_render_script_parses_the_command_line_render_sends(tmp_path, stand_
     assert not seen.exists()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="render.render_ldraw_report: a Fraction azimuth passes "
-    "check_render_request but is sent as '1/3', which the script's float() rejects",
-)
 def test_a_fraction_azimuth_reaches_the_render_script_as_a_number(tmp_path, stand_in):
     model = tmp_path / "brick.ldr"
     model.write_text(_line(4, "3001.dat") + "\n")
@@ -708,7 +698,8 @@ def test_a_fraction_azimuth_reaches_the_render_script_as_a_number(tmp_path, stan
         _expected_seen(str(model), [-60.0]),
         None,
     )
-    # Today: "blender render failed (exit 1, ...) ValueError: could not convert
+    # It is sent as '1/3'. Before the script read fractions, that failed as
+    # "blender render failed (exit 1, ...) ValueError: could not convert
     # string to float: '1/3'".
     seen, error = stand_in(str(model), [Fraction(1, 3)])
     assert error is None, error

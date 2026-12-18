@@ -412,13 +412,6 @@ def test_a_model_read_from_disk_counts_the_same_as_its_text(
     assert str(info.value).startswith(f"{model} is not UTF-8 text: ")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="bom._split_sections splits model text with str.splitlines(), which "
-    "also breaks at U+2028/U+0085/\\f/\\v/\\x1c-\\x1e; LDraw and the importer's "
-    "readlines() break only at CR/LF, so the parts list counts parts the render "
-    "never draws",
-)
 def test_only_cr_and_lf_end_an_ldraw_line():
     # Positive control: on its own line the brick is counted.
     assert bom.bill_of_materials(text=f"0 note\n{BRICK}\n")["total_parts"] == 1
@@ -518,7 +511,7 @@ def test_numbers_cross_blenders_command_line_unchanged(blender_in_process, tmp_p
     )
 
     args = blender_in_process.seen["args"]
-    assert [float(a) for a in args.azimuths.split(",")] == [
+    assert args.azimuths == [
         -60.0,
         120.5,
         -0.25,
@@ -541,13 +534,6 @@ def test_numbers_cross_blenders_command_line_unchanged(blender_in_process, tmp_p
     assert "args" not in blender_in_process.seen
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=render.LDrawRenderError,
-    reason="render.py:351 writes each azimuth with str(); check_render_request "
-    "accepts a Fraction (numbers.Real), whose str() is '1/3', and blender_script's "
-    "float() rejects it inside Blender: the render fails late with a traceback",
-)
 def test_a_fraction_azimuth_is_rendered_or_refused_before_blender(
     blender_in_process, tmp_path
 ):
@@ -564,7 +550,7 @@ def test_a_fraction_azimuth_is_rendered_or_refused_before_blender(
     )
     assert result.missing_files == ()
     args = blender_in_process.seen["args"]
-    assert [float(a) for a in args.azimuths.split(",")] == [float(Fraction(1, 3))]
+    assert args.azimuths == [float(Fraction(1, 3))]
 
 
 @pytest.mark.xfail(

@@ -181,12 +181,6 @@ def test_float_azimuths_reach_the_render_script_bit_for_bit(stage, monkeypatch):
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="check_render_request accepts a Fraction azimuth, but render.py "
-    "writes it as str() = '1/2' and blender_script's float('1/2') raises "
-    "inside Blender, so the render fails late instead of being refused",
-)
 def test_a_fraction_azimuth_is_refused_or_reaches_the_render_script_as_its_value(
     stage, monkeypatch
 ):

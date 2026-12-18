@@ -131,11 +131,6 @@ def _pixel(png_bytes, xy):
 # --------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="install_ldraw_library treats parts/ existing as a finished install: "
-    "a run interrupted mid-extraction is skipped as 'already present' on retry",
-)
 def test_a_library_install_interrupted_mid_extraction_is_completed_by_the_retry(
     monkeypatch, tmp_path, capsys
 ):
@@ -189,11 +184,6 @@ ADDON_TREE = {
 }
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="install_importldraw_addon treats io_scene_importldraw/ existing as "
-    "installed: a run interrupted before __init__.py is skipped on retry",
-)
 def test_an_addon_install_interrupted_before_init_py_is_completed_by_the_retry(
     monkeypatch, tmp_path, capsys
 ):
@@ -265,11 +255,6 @@ def cold_caches(monkeypatch):
     bom._colours_cached.cache_clear()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="load_colours keys its cache on mtime alone: an LDConfig.ldr rewritten "
-    "within one timestamp tick is served stale (size differs, cache ignores it)",
-)
 def test_an_ldconfig_rewritten_within_one_mtime_tick_is_read_again(
     tmp_path, cold_caches
 ):

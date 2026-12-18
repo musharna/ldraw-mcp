@@ -358,12 +358,6 @@ def test_a_sub_model_file_with_a_non_ascii_name_is_expanded_in_any_locale(tmp_pa
 
 
 @posix_only
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="setup_cli._log prints U+2014 (em dash); on a cp932 or ASCII stdout "
-    "ldraw-mcp-setup dies with UnicodeEncodeError before the addon step",
-)
 def test_setup_reports_an_installed_library_on_a_non_utf8_stdout(tmp_path):
     library = tmp_path / "ldraw"
     (library / "parts").mkdir(parents=True)
@@ -423,12 +417,6 @@ def _cold_caches(monkeypatch):
     bom._colours_cached.cache_clear()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="bom.load_colours caches on mtime_ns alone: an LDConfig.ldr rewritten "
-    "within one mtime tick (FAT 2 s, HFS+/ext3 1 s) keeps serving the old colours",
-)
 def test_a_rewrite_that_keeps_the_mtime_is_seen_by_both_library_caches(
     tmp_path, _cold_caches
 ):

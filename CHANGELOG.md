@@ -2,6 +2,99 @@
 
 ## Unreleased
 
+- **The render tools follow a library that lies inside the model's folder.**
+  A model in your home folder with the library at `~/.ldraw` had every part
+  the importer found in the library checked as if it were a file beside the
+  model. Where `~/.ldraw` is a link to the library's real folder, every part
+  "resolved outside the model's directory" and the model was refused; with
+  unofficial parts read from a zipped `ldrawunf.zip`, the render failed with
+  a Blender traceback (`Not a directory`). Library files are not checked,
+  wherever the library is. A file beside the model that links out of its
+  folder is still refused, and a model saved inside the library is checked
+  as before. `bill_of_materials` already listed these models.
+- **`render.render_ldraw` renders the azimuths it accepts, and the render
+  script reads them before it imports anything.** Any real number of degrees
+  passes `check_render_request`, and each is written to Blender as `str()`,
+  so `Fraction(1, 3)` arrived as `1/3`, which the script could not read: the
+  model was imported and every earlier view rendered before the call failed
+  with a Blender traceback. The script now reads a fraction too, and checks
+  the whole `--azimuths` list (and `--elevation`) as an option, so an entry
+  that is not a finite number of degrees is refused with
+  `'<list>' is not a comma-separated list of finite numbers of degrees`
+  before the import. The MCP tools, which take JSON numbers, are unaffected.
+- **`bill_of_materials` ends a model's lines where the renderer does.** It
+  split a model with `str.splitlines()`, which also breaks a line at U+2028,
+  U+2029, U+0085, form feed, vertical tab and `\x1c`-`\x1e`. The importer in
+  Blender reads the model as a text file, where those are characters inside a
+  line, so a part line after one of them in a comment was counted but never
+  drawn, and each refusal after it named the wrong line. A line now ends only
+  at `\n`, `\r\n` or `\r`. LDConfig.ldr is read the same way.
+- **`bill_of_materials` checks the file it reads, not the one it looked at.**
+  A model or sibling file was checked by name (a regular file, at most 32 MiB)
+  and then opened by name again and read to the end. A file that grew in
+  between was read whole, and a FIFO or a link to `/dev/zero` put in its place
+  blocked the call forever or read until memory ran out. The file is now
+  opened without waiting, checked again as opened, and read no further than
+  the limit.
+- **`search_parts` skips a parts-folder link that leads to no file.** One
+  symlink loop, or one link through a regular file, among the library's parts
+  made every search fail ("Too many levels of symbolic links", "Not a
+  directory"). Such an entry is now not a part, as `bill_of_materials` already
+  treated it, and the search returns the rest. An entry the filesystem will
+  not let the server look at (permission denied) still refuses the search, as
+  it refuses a bill of materials.
+- **`bom.load_colours` and `bom.lookup_colour` return copies.** They returned
+  the process-wide cache of LDConfig.ldr itself, so a Python caller that edited
+  a result changed every later colour lookup and bill of materials in the
+  process. The MCP tools were not affected (their results are serialised and
+  never edited).
+- **A rewritten LDConfig.ldr is read again even if its mtime did not move.**
+  The parsed colour table was cached on the file's mtime alone, so on a
+  filesystem that keeps mtimes to the second, an LDConfig.ldr rewritten within
+  that second kept its old colours until the server restarted or the file was
+  touched again. The cache now keys on mtime and size, as the part-header
+  cache already did.
+- **`lookup_color` refuses a query of nothing but separators.** A blank query
+  was refused, but `_`, `-` or ` - ` squashed to an empty name and matched
+  every colour in LDConfig.ldr. It is now refused with the same message.
+- **`bill_of_materials` finds a primitive the model names directly.** A model
+  line naming a primitive such as `stud.dat` or `48/4-4cyli.dat` is drawn from
+  the library's `p/` folder, but the parts list looked only in `parts/`, so it
+  reported the primitive under `parts_not_in_library` with no description. It
+  now looks in `parts/` and then `p/`.
+- **A failed `ldraw-mcp-setup` no longer passes as installed on the next
+  run.** Both installers skip when their folder exists (`parts/` for the
+  library, `io_scene_importldraw/` for the addon). An extraction that stopped
+  partway (a full disk, a member name the filesystem refused, Ctrl-C) left
+  the files written before it, that folder among them, so the next run
+  printed "already present — skipping" and reported success over a broken
+  install. A failed extraction now removes every file and folder that run
+  created before it reports the failure; files that were already there are
+  left in place. An addon install that ends without `__init__.py` is removed
+  the same way, and so is an addons folder (`scripts/addons`) the failed run
+  made.
+- **One addons folder that cannot be written no longer stops the others.**
+  `ldraw-mcp-setup` installs the addon into every Blender version's addons
+  folder, but the first one the filesystem refused ended the loop, so later
+  Blender versions never got the addon. Each folder now fails on its own with
+  `[addon] could not install into <folder>: <reason>`. The rest are still
+  installed, and the run still exits 1 with the manual step.
+- **A malformed record in the GitHub release no longer fails the addon
+  download.** An asset whose `name` was not a string, or that was not an
+  object, failed the whole query with `could not query GitHub release:
+  'NoneType' object has no attribute 'endswith'`. A zip asset with no URL
+  ended the search, though a later asset or the source zip could be
+  downloaded. A bad record is now passed over. A release that is not an
+  object reads as one with nothing to download.
+- **Only a file named exactly `__init__.py` marks the addon package.** A
+  file such as `docs/my__init__.py` in the archive, shallower than the real
+  package, was taken as the package root. Nothing of the addon was installed
+  and the run failed with `__init__.py missing after install`.
+- **`ldraw-mcp-setup` no longer crashes on a character the terminal cannot
+  print.** A library folder whose name is not UTF-8, under a UTF-8 locale, or
+  the em dash in its messages on an ASCII stream ended the setup with
+  `UnicodeEncodeError`. Such a character is now printed as a backslash
+  escape (`\udcff`, `\u2014`).
 - **An `LDRAW_MCP_BLENDER` or `LDRAW_LIBRARY_PATH` the filesystem cannot look
   up is refused naming the variable.** On Python 3.11-3.13 such an override (a
   name longer than the filesystem allows, a folder it may not enter) reached

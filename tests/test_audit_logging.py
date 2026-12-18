@@ -405,12 +405,6 @@ def test_a_refused_asset_url_is_not_reported_as_no_asset_found(
     require(not addons.exists(), "nothing was installed")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="setup_cli.py:261 logs an addons folder that cannot be created as "
-    "'refusing the downloaded archive'",
-)
 def test_an_addons_folder_that_cannot_be_made_is_not_blamed_on_the_archive(
     monkeypatch, tmp_path, capsys
 ):

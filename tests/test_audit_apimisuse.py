@@ -137,12 +137,6 @@ def _run_setup(monkeypatch, *argv) -> int | str | None:
 # ---------------------------------------------------------------- bom: called twice
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="lookup_colour returns load_colours' lru_cache entries themselves; "
-    "a caller editing a returned match rewrites every later lookup and BOM",
-)
 def test_editing_a_returned_colour_does_not_change_the_next_answer(tmp_path):
     library = _library(tmp_path / "lib", RED_LINE + BLUE_LINE)
 
@@ -193,12 +187,6 @@ def test_bom_and_search_results_are_the_callers_own_to_edit(tmp_path):
     ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="load_colours caches on (path, mtime) alone; an LDConfig.ldr "
-    "rewritten without an mtime change is served stale for the process's life",
-)
 def test_an_ldconfig_rewritten_within_one_timestamp_tick_is_read_again(tmp_path):
     library = _library(tmp_path / "lib", RED_LINE)
     config = library / "LDConfig.ldr"
@@ -229,12 +217,6 @@ def test_an_ldconfig_rewritten_within_one_timestamp_tick_is_read_again(tmp_path)
 # ---------------------------------------------------------------- bom: wrong type
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=pytest.fail.Exception,
-    reason="parse_ldconfig(bytes) compares bytes tokens to str, matches no "
-    "line, and returns {} instead of refusing the type",
-)
 def test_ldconfig_bytes_are_refused_not_read_as_a_library_with_no_colours():
     text = RED_LINE + BLUE_LINE
     # Positive control: the text parses to both colours.
@@ -268,25 +250,15 @@ def spied_blender(monkeypatch, tmp_path):
 
 def _blender_reads(script, monkeypatch, cmd):
     """The azimuths blender_script.py's main() would render, read from `cmd`
-    by its own parse_args and the `float()` main() applies to each; a token
-    float() rejects comes back as the token itself."""
+    by its own parse_args, which converts each to degrees; a command line it
+    refuses comes back as `exit <code>`, so a mismatch reads as one."""
     monkeypatch.setattr(sys, "argv", cmd)
-    tokens = script.parse_args().azimuths.split(",")
-    read = []
-    for token in tokens:
-        try:
-            read.append(float(token))
-        except ValueError:
-            read.append(token)
-    return read
+    try:
+        return list(script.parse_args().azimuths)
+    except SystemExit as exc:
+        return f"exit {exc.code}"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="check_render_request accepts a Fraction azimuth (numbers.Real), "
-    "render formats it as '1/3', and Blender's float() rejects it after import",
-)
 def test_a_fraction_azimuth_reaches_blender_as_a_number_it_can_read(
     spied_blender, monkeypatch
 ):

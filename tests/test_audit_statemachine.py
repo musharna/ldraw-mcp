@@ -174,41 +174,35 @@ def test_a_failed_download_leaves_nothing_a_retry_mistakes_for_an_install(
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="setup_cli.install_ldraw_library: an extraction that fails after "
-    "parts/ exists leaves a half library that the next run skips as present "
-    "and reports 'Setup complete'",
-)
 def test_a_library_extraction_that_failed_part_way_is_not_present_on_retry(
     monkeypatch, home, capsys
 ):
+    """Was a strict xfail: the failed run left a half library (`parts/` with
+    the members written before the refusal), which the next run skipped as
+    present and reported 'Setup complete'. Fixed in #120: a failed
+    extraction removes what it created, so the retry downloads again."""
     lib = home / ".ldraw"
     net = Network(monkeypatch, library=LIBRARY_ZIP_BREAKS)
-    # Positive control: the first run sees the failure and says so.
-    with control("the first run sees the failure and says so"):
-        require(_setup(monkeypatch, "--skip-addon") == 1, "the first run exits 1")
-        require(net.urls == [LIBRARY_URL], f"one download: {net.urls}")
-        out = capsys.readouterr().out
-        require(
-            f"[ldraw] refusing the downloaded archive: [Errno 17] File exists: '{lib / 'parts' / 'x'}'\n"
-            in out,
-            f"the refusal is logged: {out!r}",
-        )
-        require(
-            (lib / "parts" / "3001.dat").exists(), "the failure left a half library"
-        )
-        require(
-            not (lib / "parts" / "x" / "y.dat").exists(), "the break is where planned"
-        )
-
-    # The retry, against the same broken archive, must not end in success:
-    # nothing has made the library whole since the run that failed.
-    with control("the retry runs to an exit code"):
-        code = _setup(monkeypatch, "--skip-addon")
+    # The first run sees the failure, says so, and leaves no half library.
+    assert _setup(monkeypatch, "--skip-addon") == 1
+    assert net.urls == [LIBRARY_URL]
     out = capsys.readouterr().out
-    assert code == 1, out
+    assert (
+        f"[ldraw] refusing the downloaded archive: [Errno 17] File exists: '{lib / 'parts' / 'x'}'\n"
+        in out
+    ), out
+    assert not (lib / "parts").exists()
+
+    # The retry, against the same broken archive, fetches again and fails
+    # again: nothing has made the library whole since the run that failed.
+    assert _setup(monkeypatch, "--skip-addon") == 1
+    assert net.urls == [LIBRARY_URL, LIBRARY_URL]
+    capsys.readouterr()
+
+    # Positive control: with a good archive the retry installs.
+    net.library = LIBRARY_ZIP
+    assert _setup(monkeypatch, "--skip-addon") == 0
+    assert (lib / "parts" / "3001.dat").read_bytes() == b"0 Brick\n"
 
 
 # ---------------------------------------------------------------- setup: addon
@@ -254,41 +248,37 @@ def test_a_blender_version_added_after_the_install_gets_the_addon(
     assert (v42 / "io_scene_importldraw" / "__init__.py").exists(), out
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="setup_cli.install_importldraw_addon: an extraction that fails "
-    "part-way leaves io_scene_importldraw/ behind, and the next run skips it "
-    "as installed and reports 'Setup complete'",
-)
 def test_an_addon_extraction_that_failed_part_way_is_not_installed_on_retry(
     monkeypatch, home, capsys
 ):
+    """Was a strict xfail: the failed run left `io_scene_importldraw/`
+    behind, which the next run skipped as installed and reported 'Setup
+    complete'. Fixed in #120: a failed install removes what it created, and
+    a filesystem refusal is reported against the folder it happened in."""
     v41 = _addons(home, "4.1")
     v41.parent.mkdir(parents=True)
     dest = v41 / "io_scene_importldraw"
     net = Network(monkeypatch, addon=ADDON_ZIP_BREAKS)
 
-    # Positive control: the first run sees the failure and says so.
-    with control("the first run sees the failure and says so"):
-        require(_setup(monkeypatch, "--skip-library") == 1, "the first run exits 1")
-        out = capsys.readouterr().out
-        require(
-            f"[addon] refusing the downloaded archive: [Errno 17] File exists: '{dest / 'x'}'\n"
-            in out,
-            f"the refusal is logged: {out!r}",
-        )
-        require(
-            net.urls == [setup_cli.IMPORTLDRAW_LATEST_API, ASSET_URL],
-            f"one release query, one download: {net.urls}",
-        )
-        require(dest.is_dir(), "the failure left a half addon")
-
-    # Same broken release, run again: nothing has completed the addon.
-    with control("the retry runs to an exit code"):
-        code = _setup(monkeypatch, "--skip-library")
+    # The first run sees the failure, says so, and leaves no half addon.
+    assert _setup(monkeypatch, "--skip-library") == 1
     out = capsys.readouterr().out
-    assert code == 1, out
+    assert (
+        f"[addon] could not install into {dest}: [Errno 17] File exists: '{dest / 'x'}'\n"
+        in out
+    ), out
+    assert net.urls == [setup_cli.IMPORTLDRAW_LATEST_API, ASSET_URL]
+    assert not dest.exists()
+
+    # Same broken release, run again: it is fetched again and fails again.
+    assert _setup(monkeypatch, "--skip-library") == 1
+    assert net.urls == [setup_cli.IMPORTLDRAW_LATEST_API, ASSET_URL] * 2
+    capsys.readouterr()
+
+    # Positive control: with a good release the retry installs.
+    net.addon = ADDON_ZIP
+    assert _setup(monkeypatch, "--skip-library") == 0
+    assert (dest / "__init__.py").read_bytes() == b"# addon\n"
 
 
 def test_setup_moves_check_renderer_from_not_found_to_the_installed_library(
@@ -330,9 +320,9 @@ class Blender:
 
     With `script` set (blender_script imported against fake `bpy`), it first
     reads the azimuths the way blender_script.main does: its own
-    `parse_args`, then `float()` of each (blender_script.py:243-244). Where
-    that raises, it ends as that script does: the report was already printed
-    after the import, the traceback goes to stderr, and no view is written."""
+    `parse_args`, which reads each as degrees. Where that refuses, it ends as
+    that script does: argparse exits 2 before the import, so no report is
+    printed and no view is written."""
 
     def __init__(self):
         self.views, self.returncode = [VIEW, VIEW], 0
@@ -347,7 +337,7 @@ class Blender:
             args = self.script.parse_args()
         finally:
             sys.argv = saved
-        return [float(a) for a in args.azimuths.split(",")]
+        return list(args.azimuths)
 
     def run(self, cmd, **kwargs):
         prefix = cmd[cmd.index("--out") + 1]
@@ -357,9 +347,9 @@ class Blender:
         if self.script is not None:
             try:
                 self.azimuths_as_blender_reads(cmd)
-            except ValueError as exc:
+            except SystemExit as exc:
                 return subprocess.CompletedProcess(
-                    cmd, 1, _report(), f"Traceback ...\nValueError: {exc}\n"
+                    cmd, exc.code, "", "error: argument --azimuths: ...\n"
                 )
         for i, source in enumerate(self.views):
             if source is not None:
@@ -638,65 +628,49 @@ def test_a_request_is_refused_in_order_and_blender_starts_only_when_all_pass(
     assert len(blender.calls) == 1
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="render.check_render_request accepts a Fraction azimuth: Blender is "
-    "started with --azimuths=1/3, and blender_script's float() rejects it only "
-    "after the import, as a late LDrawRenderError",
-)
-def test_an_azimuth_blender_cannot_parse_is_refused_before_blender_starts(
+def test_an_azimuth_the_request_check_accepts_reaches_blender_as_the_same_angle(
     blender, monkeypatch, tmp_path
 ):
+    """check_render_request accepts a Fraction azimuth, and render.py sends it
+    as str() = '1/3'. Blender's script read each azimuth with float() only
+    after the import, so it failed late as an LDrawRenderError. It now reads a
+    fraction too, and refuses what it cannot read before the import."""
     blender.script = blender_fake.load(monkeypatch)
     blender.views = [VIEW]
 
     # Positive control: a float azimuth renders, and the stand-in read it
     # back through blender_script's own parser as the same angle.
-    with control("a float azimuth renders and reads back as the same angle"):
-        result = ldraw_render.render_ldraw_report(
-            _model(tmp_path),
-            str(tmp_path / "a.png"),
-            azimuths=[1 / 3],
-            samples=1,
-            resolution=64,
-        )
-        require(
-            result == ldraw_render.RenderResult(str(tmp_path / "a.png"), ()),
-            f"the float render's result: {result}",
-        )
-        require(len(blender.calls) == 1, f"one Blender call: {blender.calls}")
-        require(
-            blender.azimuths_as_blender_reads(blender.calls[0][0]) == [1 / 3],
-            "Blender reads the same angle",
-        )
-    # The stand-in's parse rejects the text a Fraction is sent as.
-    with (
-        control("the stand-in's parse rejects '1/3'"),
-        pytest.raises(ValueError, match="could not convert string to float: '1/3'"),
-    ):
-        blender.azimuths_as_blender_reads(
-            ["blender", "--", "--ldr", "m", "--out", "p", "--azimuths=1/3"]
-        )
-
-    # The same angle as a Fraction: whatever the call ends in is recorded,
-    # and the call count is checked before anything else about it.
-    outcome = None
-    try:
-        ldraw_render.render_ldraw_report(
-            _model(tmp_path),
-            str(tmp_path / "b.png"),
-            azimuths=[Fraction(1, 3)],
-            samples=1,
-            resolution=64,
-        )
-    except (ValueError, ldraw_render.LDrawRenderError) as exc:
-        outcome = exc
-    assert len(blender.calls) == 1, (
-        f"Blender started for a request it must reject; the caller got {outcome!r}"
+    result = ldraw_render.render_ldraw_report(
+        _model(tmp_path),
+        str(tmp_path / "a.png"),
+        azimuths=[1 / 3],
+        samples=1,
+        resolution=64,
     )
-    require(type(outcome) is ValueError, f"refused as ValueError: {outcome!r}")
-    require("azimuth" in str(outcome), f"the refusal names the azimuth: {outcome}")
+    assert result == ldraw_render.RenderResult(str(tmp_path / "a.png"), ())
+    assert len(blender.calls) == 1
+    assert blender.azimuths_as_blender_reads(blender.calls[0][0]) == [1 / 3]
+
+    # The same angle as a Fraction reaches Blender as the same angle.
+    result = ldraw_render.render_ldraw_report(
+        _model(tmp_path),
+        str(tmp_path / "b.png"),
+        azimuths=[Fraction(1, 3)],
+        samples=1,
+        resolution=64,
+    )
+    assert result == ldraw_render.RenderResult(str(tmp_path / "b.png"), ())
+    assert len(blender.calls) == 2
+    assert "--azimuths=1/3" in blender.calls[1][0]
+    assert blender.azimuths_as_blender_reads(blender.calls[1][0]) == [1 / 3]
+
+    # Negative: text that is no number of degrees is refused by the script's
+    # own parser (exit 2, before the import), not read as some angle.
+    with pytest.raises(SystemExit) as info:
+        blender.azimuths_as_blender_reads(
+            ["blender", "--", "--ldr", "m", "--out", "p", "--azimuths=1/x"]
+        )
+    assert info.value.code == 2
 
 
 # ---------------------------------------------------------------- check_renderer status
@@ -831,7 +805,7 @@ def test_repeated_lookups_report_each_missing_and_refused_name_once(
     model_dir = tmp_path / "model"
     model_dir.mkdir()
     missing, refused = script.watch_file_lookups(
-        types.ModuleType(addon), str(model_dir)
+        types.ModuleType(addon), str(model_dir), str(tmp_path / "ldraw")
     )
 
     sequence = [

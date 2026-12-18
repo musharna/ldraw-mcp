@@ -423,7 +423,9 @@ def test_render_and_parts_list_refuse_a_dotdot_reference_with_one_message(
         library={"..\\outside\\secret.ldr": str(secret), "3001.dat": str(part)},
     )
     script = blender_fake.load(monkeypatch, bpy=fake.bpy, addon_utils=fake.addon_utils)
-    missing, refused = script.watch_file_lookups(fake.addon, str(model_dir))
+    missing, refused = script.watch_file_lookups(
+        fake.addon, str(model_dir), str(tmp_path / "lib")
+    )
 
     message = (
         "reference '../outside/secret.ldr' leaves the model's directory; "
@@ -1054,12 +1056,6 @@ def test_an_addon_that_enable_returns_none_for_is_a_failure(monkeypatch):
     assert script.enable_addon() is found
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="render accepts a Fraction azimuth but passes it to Blender as "
-    "'1/2', which the render script's float() rejects after the import",
-)
 def test_every_azimuth_check_render_request_accepts_parses_in_blender(
     monkeypatch, tmp_path
 ):
@@ -1069,7 +1065,8 @@ def test_every_azimuth_check_render_request_accepts_parses_in_blender(
     is '1/2'. blender_script.main parses each azimuth with float() only after
     the whole import, so the render fails late with `could not convert string
     to float`, the class check_render_request's docstring says it exists to
-    stop ("a request Blender would ... reject late")."""
+    stop ("a request Blender would ... reject late"). Fixed: the script reads
+    a fraction, and refuses what it cannot read before the import."""
     commands = []
 
     class Stop(Exception):
@@ -1108,6 +1105,8 @@ def test_every_azimuth_check_render_request_accepts_parses_in_blender(
             script.main()
         except ValueError as exc:
             return f"failed: {exc}"
+        except SystemExit as exc:
+            return f"exit {exc.code}"
         return [j[0] for j in fake.journal].count("render")
 
     # Positive control: a float half a degree renders one view.

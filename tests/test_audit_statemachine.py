@@ -330,9 +330,9 @@ class Blender:
 
     With `script` set (blender_script imported against fake `bpy`), it first
     reads the azimuths the way blender_script.main does: its own
-    `parse_args`, then `float()` of each (blender_script.py:243-244). Where
-    that raises, it ends as that script does: the report was already printed
-    after the import, the traceback goes to stderr, and no view is written."""
+    `parse_args`, which reads each as degrees. Where that refuses, it ends as
+    that script does: argparse exits 2 before the import, so no report is
+    printed and no view is written."""
 
     def __init__(self):
         self.views, self.returncode = [VIEW, VIEW], 0
@@ -347,7 +347,7 @@ class Blender:
             args = self.script.parse_args()
         finally:
             sys.argv = saved
-        return [float(a) for a in args.azimuths.split(",")]
+        return list(args.azimuths)
 
     def run(self, cmd, **kwargs):
         prefix = cmd[cmd.index("--out") + 1]
@@ -357,9 +357,9 @@ class Blender:
         if self.script is not None:
             try:
                 self.azimuths_as_blender_reads(cmd)
-            except ValueError as exc:
+            except SystemExit as exc:
                 return subprocess.CompletedProcess(
-                    cmd, 1, _report(), f"Traceback ...\nValueError: {exc}\n"
+                    cmd, exc.code, "", "error: argument --azimuths: ...\n"
                 )
         for i, source in enumerate(self.views):
             if source is not None:
@@ -638,65 +638,49 @@ def test_a_request_is_refused_in_order_and_blender_starts_only_when_all_pass(
     assert len(blender.calls) == 1
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="render.check_render_request accepts a Fraction azimuth: Blender is "
-    "started with --azimuths=1/3, and blender_script's float() rejects it only "
-    "after the import, as a late LDrawRenderError",
-)
-def test_an_azimuth_blender_cannot_parse_is_refused_before_blender_starts(
+def test_an_azimuth_the_request_check_accepts_reaches_blender_as_the_same_angle(
     blender, monkeypatch, tmp_path
 ):
+    """check_render_request accepts a Fraction azimuth, and render.py sends it
+    as str() = '1/3'. Blender's script read each azimuth with float() only
+    after the import, so it failed late as an LDrawRenderError. It now reads a
+    fraction too, and refuses what it cannot read before the import."""
     blender.script = blender_fake.load(monkeypatch)
     blender.views = [VIEW]
 
     # Positive control: a float azimuth renders, and the stand-in read it
     # back through blender_script's own parser as the same angle.
-    with control("a float azimuth renders and reads back as the same angle"):
-        result = ldraw_render.render_ldraw_report(
-            _model(tmp_path),
-            str(tmp_path / "a.png"),
-            azimuths=[1 / 3],
-            samples=1,
-            resolution=64,
-        )
-        require(
-            result == ldraw_render.RenderResult(str(tmp_path / "a.png"), ()),
-            f"the float render's result: {result}",
-        )
-        require(len(blender.calls) == 1, f"one Blender call: {blender.calls}")
-        require(
-            blender.azimuths_as_blender_reads(blender.calls[0][0]) == [1 / 3],
-            "Blender reads the same angle",
-        )
-    # The stand-in's parse rejects the text a Fraction is sent as.
-    with (
-        control("the stand-in's parse rejects '1/3'"),
-        pytest.raises(ValueError, match="could not convert string to float: '1/3'"),
-    ):
-        blender.azimuths_as_blender_reads(
-            ["blender", "--", "--ldr", "m", "--out", "p", "--azimuths=1/3"]
-        )
-
-    # The same angle as a Fraction: whatever the call ends in is recorded,
-    # and the call count is checked before anything else about it.
-    outcome = None
-    try:
-        ldraw_render.render_ldraw_report(
-            _model(tmp_path),
-            str(tmp_path / "b.png"),
-            azimuths=[Fraction(1, 3)],
-            samples=1,
-            resolution=64,
-        )
-    except (ValueError, ldraw_render.LDrawRenderError) as exc:
-        outcome = exc
-    assert len(blender.calls) == 1, (
-        f"Blender started for a request it must reject; the caller got {outcome!r}"
+    result = ldraw_render.render_ldraw_report(
+        _model(tmp_path),
+        str(tmp_path / "a.png"),
+        azimuths=[1 / 3],
+        samples=1,
+        resolution=64,
     )
-    require(type(outcome) is ValueError, f"refused as ValueError: {outcome!r}")
-    require("azimuth" in str(outcome), f"the refusal names the azimuth: {outcome}")
+    assert result == ldraw_render.RenderResult(str(tmp_path / "a.png"), ())
+    assert len(blender.calls) == 1
+    assert blender.azimuths_as_blender_reads(blender.calls[0][0]) == [1 / 3]
+
+    # The same angle as a Fraction reaches Blender as the same angle.
+    result = ldraw_render.render_ldraw_report(
+        _model(tmp_path),
+        str(tmp_path / "b.png"),
+        azimuths=[Fraction(1, 3)],
+        samples=1,
+        resolution=64,
+    )
+    assert result == ldraw_render.RenderResult(str(tmp_path / "b.png"), ())
+    assert len(blender.calls) == 2
+    assert "--azimuths=1/3" in blender.calls[1][0]
+    assert blender.azimuths_as_blender_reads(blender.calls[1][0]) == [1 / 3]
+
+    # Negative: text that is no number of degrees is refused by the script's
+    # own parser (exit 2, before the import), not read as some angle.
+    with pytest.raises(SystemExit) as info:
+        blender.azimuths_as_blender_reads(
+            ["blender", "--", "--ldr", "m", "--out", "p", "--azimuths=1/x"]
+        )
+    assert info.value.code == 2
 
 
 # ---------------------------------------------------------------- check_renderer status
@@ -831,7 +815,7 @@ def test_repeated_lookups_report_each_missing_and_refused_name_once(
     model_dir = tmp_path / "model"
     model_dir.mkdir()
     missing, refused = script.watch_file_lookups(
-        types.ModuleType(addon), str(model_dir)
+        types.ModuleType(addon), str(model_dir), str(tmp_path / "ldraw")
     )
 
     sequence = [

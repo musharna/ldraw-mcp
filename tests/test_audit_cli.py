@@ -527,12 +527,12 @@ def test_blender_script_documented_usage_line_parses(monkeypatch, script, capsys
     assert (args["ldr"], args["out"], args["azimuths"]) == (
         "model.ldr",
         "/dir/prefix",
-        "-60,120",
+        [-60.0, 120.0],
     )
 
     args = _parse(monkeypatch, script, BLENDER + documented)
     assert (args["ldr"], args["out"], args["azimuths"]) == (
         "model.ldr",
         "/dir/prefix",
-        "-60,120",
+        [-60.0, 120.0],
     )

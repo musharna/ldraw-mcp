@@ -30,7 +30,6 @@ from pathlib import Path
 
 import pytest
 from mcp.client import Client
-from mcp.server.mcpserver.exceptions import ToolError
 
 from ldraw_mcp import bom, server, setup_cli
 from ldraw_mcp import render as ldraw_render
@@ -347,28 +346,18 @@ def test_an_ldconfig_that_is_not_utf8_is_refused_naming_the_file(entry, tmp_path
 # naming it". Both lookups ask pathlib (`is_dir()`, `exists()`), which on
 # 3.11-3.13 answers False only for ENOENT, ENOTDIR, EBADF and ELOOP and raises
 # every other OSError. So a path the filesystem refuses to look up at all
-# (ENAMETOOLONG here; EACCES under a folder without search permission) leaks
-# as a bare OSError that does not name the variable. check_renderer catches
-# only LDrawRenderError, so it then fails whole, instead of reporting each
-# piece on its own line - which its comment says it exists to do.
+# (ENAMETOOLONG here; EACCES under a folder without search permission) leaked
+# as a bare OSError that did not name the variable, and check_renderer failed
+# whole instead of reporting each piece on its own line. Both lookups now turn
+# that OSError into the refusal naming the variable. On 3.14 pathlib answers
+# False instead, so these pass there on the old code too; the chosen-OSError
+# cases in tests/test_lookup_override_oserror.py hold on every Python.
 
 NAME_MAX_PLUS = (
     "a" * 300
 )  # one component past NAME_MAX (255 on every common filesystem)
 
-before_314 = pytest.mark.skipif(
-    sys.version_info >= (3, 14),
-    reason="3.14's pathlib answers False for every OSError, so the lookup refuses correctly",
-)
 
-
-@before_314
-@pytest.mark.xfail(
-    strict=True,
-    raises=OSError,
-    reason="render.ldraw_library_dir: an LDRAW_LIBRARY_PATH the filesystem cannot "
-    "look up raises a bare OSError, not LDrawRenderError naming the variable",
-)
 def test_a_library_override_that_cannot_be_looked_up_is_refused_naming_it(
     monkeypatch, tmp_path
 ):
@@ -394,13 +383,6 @@ def test_a_library_override_that_cannot_be_looked_up_is_refused_naming_it(
     assert str(caught.value).startswith(f"LDRAW_LIBRARY_PATH is set to {too_long!r}")
 
 
-@before_314
-@pytest.mark.xfail(
-    strict=True,
-    raises=OSError,
-    reason="render.find_blender: an LDRAW_MCP_BLENDER the filesystem cannot look "
-    "up raises a bare OSError, not LDrawRenderError naming the variable",
-)
 def test_a_blender_override_that_cannot_be_looked_up_is_refused_naming_it(
     monkeypatch, tmp_path
 ):
@@ -426,13 +408,6 @@ def test_a_blender_override_that_cannot_be_looked_up_is_refused_naming_it(
     assert str(caught.value).startswith(f"LDRAW_MCP_BLENDER is set to {too_long!r}")
 
 
-@before_314
-@pytest.mark.xfail(
-    strict=True,
-    raises=ToolError,
-    reason="server.check_renderer: a lookup's OSError escapes its per-piece "
-    "handler, so the tool fails whole and hides the piece that was found",
-)
 def test_check_renderer_reports_each_piece_when_a_lookup_cannot_be_made(
     monkeypatch, tmp_path
 ):

@@ -707,27 +707,33 @@ def test_a_fraction_azimuth_reaches_the_render_script_as_a_number(tmp_path, stan
     assert seen == _expected_seen(str(model), [1 / 3])
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="render.render_ldraw_report: a model path starting with '-' is sent as "
-    "`--ldr -draft.ldr`, which the script's argparse reads as an option",
-)
+def _as_file(seen, folder):
+    """`seen` with its model named as the file it is from `folder`: render.py
+    names the model absolutely (#119), so the script receives the same file
+    under its absolute name, not the relative string the caller gave."""
+    return {**seen, "ldr": folder / seen["ldr"]}
+
+
 def test_a_model_whose_relative_path_starts_with_a_dash_is_rendered(
     monkeypatch, tmp_path, stand_in
 ):
     monkeypatch.chdir(tmp_path)
     Path("draft.ldr").write_text(_line(4, "3001.dat") + "\n")
     Path("-draft.ldr").write_text(_line(4, "3001.dat") + "\n")
-    # Positive control: the same model under an ordinary relative name.
-    assert stand_in("draft.ldr", [-60.0]) == (
-        _expected_seen("draft.ldr", [-60.0]),
-        None,
+    # Positive control: the same model under an ordinary relative name reaches
+    # the script as the same file.
+    seen, error = stand_in("draft.ldr", [-60.0])
+    assert error is None, error
+    assert _as_file(seen, tmp_path) == _as_file(
+        _expected_seen("draft.ldr", [-60.0]), tmp_path
     )
-    # Today: "blender render failed (exit 2, missing 1 view(s)): ...
+    # The bug: "blender render failed (exit 2, missing 1 view(s)): ...
     # error: argument --ldr: expected one argument".
     seen, error = stand_in("-draft.ldr", [-60.0])
     assert error is None, error
-    assert seen == _expected_seen("-draft.ldr", [-60.0])
+    assert _as_file(seen, tmp_path) == _as_file(
+        _expected_seen("-draft.ldr", [-60.0]), tmp_path
+    )
 
 
 # --------------------------------------------------------------------------

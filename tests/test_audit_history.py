@@ -1054,12 +1054,6 @@ def test_an_addon_that_enable_returns_none_for_is_a_failure(monkeypatch):
     assert script.enable_addon() is found
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="render accepts a Fraction azimuth but passes it to Blender as "
-    "'1/2', which the render script's float() rejects after the import",
-)
 def test_every_azimuth_check_render_request_accepts_parses_in_blender(
     monkeypatch, tmp_path
 ):

@@ -278,21 +278,19 @@ def _blender_command(monkeypatch, tmp_path, azimuths):
 
 
 def _azimuths_blender_reads(monkeypatch, cmd):
-    """The azimuths blender_script.py's main() computes from `cmd`, using the
-    script's own parse_args and the same `float()` its view loop applies."""
+    """The azimuths blender_script.py's main() renders from `cmd`: the list of
+    floats the script's own parse_args reads them into, before the import."""
     script = blender_fake.load(monkeypatch)
     monkeypatch.setattr(sys, "argv", cmd)
     args = script.parse_args()
-    return [float(a) for a in args.azimuths.split(",")]
+    return list(args.azimuths)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="render.check_render_request accepts a Fraction azimuth (numbers.Real) but "
-    "render_ldraw_report sends str(Fraction(1, 2)) == '1/2', which float() in "
-    "blender_script.py cannot parse, so the render fails late inside Blender",
-)
 def test_a_fraction_azimuth_is_refused_or_sent_as_a_number(tmp_path, monkeypatch):
+    """render.check_render_request accepts a Fraction azimuth (numbers.Real)
+    and render_ldraw_report sends str(Fraction(1, 2)) == '1/2'; the script's
+    parse_args reads that as 0.5 before the import, where float() alone could
+    not, and the render used to fail late inside Blender."""
     # Positive control: a float azimuth reaches Blender as a float it parses.
     cmd = _blender_command(monkeypatch, tmp_path, [0.5, -60])
     assert "--azimuths=0.5,-60" in cmd

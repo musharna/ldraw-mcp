@@ -37,6 +37,7 @@ from pathlib import Path
 import blender_fake
 import pytest
 from mcp.client import Client
+from xfail_controls import control, require
 
 from ldraw_mcp import bom, server, setup_cli
 
@@ -508,6 +509,7 @@ class _CountingName(str):
             "missing",
             marks=pytest.mark.xfail(
                 strict=True,
+                raises=AssertionError,
                 reason="blender_script.watch_file_lookups keeps `missing` in a "
                 "list and tests `filename not in missing` on every lookup, so N "
                 "distinct missing names cost N^2/2 comparisons",
@@ -517,6 +519,7 @@ class _CountingName(str):
             "refused",
             marks=pytest.mark.xfail(
                 strict=True,
+                raises=AssertionError,
                 reason="blender_script.watch_file_lookups keeps `refused` in a "
                 "list and tests `str(exc) not in refused` on every refusal, so N "
                 "distinct refused names cost N^2/2 comparisons",
@@ -535,9 +538,14 @@ def test_the_lookup_hook_does_work_linear_in_the_names_looked_up(
     ~600,000 names would spend the render's whole 600 s timeout in this list.
     Counted here: equality comparisons of names (or refusal messages), which
     must not exceed the number of lookups."""
-    script = blender_fake.load(monkeypatch)
-    fake = blender_fake.FakeBlender(monkeypatch)
-    missing, refused = script.watch_file_lookups(fake.addon, str(tmp_path))
+    # Setup is a control, not the bug: a call site out of step with the hook's
+    # signature fails the run instead of passing as the quadratic cost.
+    with control("load the script and install the lookup hook"):
+        script = blender_fake.load(monkeypatch)
+        fake = blender_fake.FakeBlender(monkeypatch)
+        # The library the fake finds parts in ("/lib/" below), outside the
+        # model's folder, as render.py passes it.
+        missing, refused = script.watch_file_lookups(fake.addon, str(tmp_path), "/lib")
     distinct, repeats = 300, 100
 
     if which == "refused":
@@ -557,7 +565,8 @@ def test_the_lookup_hook_does_work_linear_in_the_names_looked_up(
     lookups = names + names[:repeats]
     _COMPARED[0] = 0
 
-    answers = [fake.FileSystem.locate(n, "/lib/") for n in lookups]
+    with control("every lookup through the hook"):
+        answers = [fake.FileSystem.locate(n, "/lib/") for n in lookups]
     # Read before any assertion below: comparing the counted lists with `==`
     # calls `_CountingName.__eq__` too (in "refused" for every element, since
     # each refusal message is a new object), which is the test's work, not
@@ -566,13 +575,17 @@ def test_the_lookup_hook_does_work_linear_in_the_names_looked_up(
 
     # Positive control first: every name is answered None and listed once, in
     # the order first looked up, under the list it belongs to.
-    assert answers == [None] * len(lookups)
+    require(answers == [None] * len(lookups), f"answers {answers[:3]}...")
     if which == "refused":
-        assert missing == []
-        assert refused == [f"reference {n!r} refused" for n in names]
+        require(missing == [], f"missing {missing[:3]}")
+        require(
+            refused == [f"reference {n!r} refused" for n in names],
+            f"refused {refused[:3]}...",
+        )
     else:
-        assert refused == []
-        assert missing == names
+        require(refused == [], f"refused {refused[:3]}")
+        require(missing == names, f"missing {missing[:3]}...")
+    # The bug: one comparison per lookup at most.
     assert hook_comparisons <= len(lookups)
 
 

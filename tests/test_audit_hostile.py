@@ -80,12 +80,6 @@ def fixture_library(monkeypatch):
 BREAK_HOSTILE = ["\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", " ", " "]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="bom._split_sections splits model text with str.splitlines(), which also "
-    "breaks at VT/FF/FS/GS/RS/NEL/U+2028/U+2029, so text inside a comment is "
-    "counted as a part the renderer never draws",
-)
 def test_a_line_breaks_only_at_cr_and_lf(no_library):
     """LDraw lines end at CR, LF or CR LF, and ImportLDraw reads a model with
     `readlines()`, which breaks there and nowhere else. A comment holding a form

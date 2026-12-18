@@ -341,11 +341,13 @@ def test_ldconfig_lines_round_trip(entries):
 @given(st.text(max_size=30))
 @example("dark blue")
 @example("0x2FF8800")
+@example("_")
 def test_lookup_colour_answers_any_query_or_refuses_a_blank_one(query):
     try:
         result = bom.lookup_colour(query, FIXTURE_LIBRARY)
     except ValueError as exc:
-        assert not query.strip()
+        # blank, or only `_`, `-` and spaces (which would match every colour)
+        assert not bom._squash(query.strip())
         assert str(exc) == "empty colour query; give a code or part of a name"
         return
     assert result["query"] == query

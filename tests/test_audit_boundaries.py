@@ -550,12 +550,6 @@ def test_an_empty_colour_query_is_refused_and_a_long_one_is_answered():
     }
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=Bug,
-    reason="bom.lookup_colour checks for an empty query before squashing out "
-    "'_', '-' and ' ', so '_' or '-' is an empty needle and returns every colour",
-)
 @pytest.mark.parametrize("query", ["_", "-", " - _ "])
 def test_a_query_that_squashes_to_nothing_is_refused_like_an_empty_one(query):
     # positive control: a name with the same separators still matches by name

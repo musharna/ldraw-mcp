@@ -25,8 +25,10 @@ leaf - part files are never descended into.
 from __future__ import annotations
 
 import errno
+import io
 import numbers
 import os
+import re
 import stat
 from collections import Counter
 from dataclasses import dataclass
@@ -59,6 +61,25 @@ class LDrawReferenceCycleError(LDrawModelError):
 
 class LDrawLibraryError(LDrawModelError):
     """The LDraw library, or the file needed from it, is not there."""
+
+
+_LINE_BREAK = re.compile(r"\r\n|\r|\n")
+
+
+def _lines(text: str) -> list[str]:
+    """The lines of `text` as a file opened in text mode reads them: ended by
+    `\\n`, `\\r\\n` or `\\r` and nothing else. `str.splitlines()` also breaks
+    at U+2028, form feed, `\\x1c` and five more, which the importer in Blender
+    reads as characters inside a line.
+
+    TypeError for bytes, by name: a file's `read_bytes()` handed over by
+    mistake would otherwise match no line and read as a file with nothing in
+    it (an LDConfig.ldr with no colours)."""
+    if not isinstance(text, str):
+        raise TypeError(
+            f"LDraw text must be str, not {type(text).__name__}; decode the bytes first"
+        )
+    return _LINE_BREAK.split(text)
 
 
 def normalise_name(name: str) -> str:
@@ -117,7 +138,10 @@ def check_model_file(path: Path) -> None:
     read forever. The renderer calls it before Blender starts, and
     blender_script.py on each file the importer finds beside the model.
     """
-    info = os.stat(path)
+    _check_model_stat(os.stat(path), path)
+
+
+def _check_model_stat(info: os.stat_result, path: Path) -> None:
     if not stat.S_ISREG(info.st_mode):
         raise LDrawModelError(f"{path} is not a regular file; refusing to read it")
     if info.st_size > MAX_MODEL_BYTES:
@@ -160,7 +184,7 @@ def _split_sections(text: str, origin: str) -> tuple[str, dict[str, list[_Ref]]]
     current: list[_Ref] | None = None
     in_data = False
 
-    for lineno, raw in enumerate(text.splitlines(), start=1):
+    for lineno, raw in enumerate(_lines(text), start=1):
         tokens = raw.split()
         if not tokens:
             continue
@@ -217,9 +241,26 @@ def _split_sections(text: str, origin: str) -> tuple[str, dict[str, list[_Ref]]]
 
 
 def _read_model(path: Path) -> str:
+    # The check by name gives the refusals their usual order (a missing file
+    # is FileNotFoundError before anything is opened). It does not decide what
+    # is read: the path can be swapped or grown between a stat and an open, so
+    # the file is opened without waiting (a FIFO's open blocks until a writer
+    # comes), checked again by its own fstat, and read to the limit and no
+    # further.
     check_model_file(path)
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0))
+    with open(fd, "rb") as fh:
+        _check_model_stat(os.fstat(fh.fileno()), path)
+        data = fh.read(MAX_MODEL_BYTES + 1)
+    if len(data) > MAX_MODEL_BYTES:  # grew between the fstat and the read
+        raise LDrawModelError(
+            f"{path} is over {MAX_MODEL_BYTES} bytes; the limit for a model is {MAX_MODEL_BYTES}"
+        )
+    # A text wrapper over the bytes, not bytes.decode(): the same newline
+    # translation and the same decode error text as reading the file in text
+    # mode, which is what this did before.
     try:
-        return path.read_text(encoding="utf-8-sig")
+        return io.TextIOWrapper(io.BytesIO(data), encoding="utf-8-sig").read()
     except UnicodeDecodeError as exc:
         raise LDrawModelError(f"{path} is not UTF-8 text: {exc}") from exc
 
@@ -329,7 +370,7 @@ class _Model:
 def parse_ldconfig(text: str) -> dict[int, dict]:
     """`0 !COLOUR` lines of an LDConfig.ldr, keyed by code."""
     colours: dict[int, dict] = {}
-    for lineno, raw in enumerate(text.splitlines(), start=1):
+    for lineno, raw in enumerate(_lines(text), start=1):
         tokens = raw.split()
         if len(tokens) < 3 or tokens[0] != "0" or tokens[1].upper() != "!COLOUR":
             continue
@@ -384,7 +425,7 @@ def parse_ldconfig(text: str) -> dict[int, dict]:
 
 
 @lru_cache(maxsize=4)
-def _colours_cached(config_path: str, mtime_ns: int) -> dict[int, dict]:
+def _colours_cached(config_path: str, mtime_ns: int, size: int) -> dict[int, dict]:
     return parse_ldconfig(Path(config_path).read_text(encoding="utf-8-sig"))
 
 
@@ -394,7 +435,15 @@ def load_colours(library: Path) -> dict[int, dict]:
         raise LDrawLibraryError(
             f"no LDConfig.ldr in the LDraw library at {library}; run `ldraw-mcp-setup`"
         )
-    return _colours_cached(str(config), config.stat().st_mtime_ns)
+    # (mtime, size), like the part-header cache below: a filesystem that keeps
+    # mtimes to the second gives a file rewritten within that second its old
+    # mtime, and on mtime alone the old table was served until the next tick.
+    info = config.stat()
+    cached = _colours_cached(str(config), info.st_mtime_ns, info.st_size)
+    # A copy per call: the cached table is shared by every later call in the
+    # process, and lookup_colour hands its entries to the caller. The values
+    # are str, int or None, so copying each entry's dict copies all of it.
+    return {code: dict(entry) for code, entry in cached.items()}
 
 
 def _require_library(library: Path | None) -> Path:
@@ -412,22 +461,34 @@ def _header_description(part_file: Path) -> str:
     return first[1:].strip() if first.startswith("0") else first
 
 
+# The library folders a model's reference is drawn from, parts first. The
+# importer also looks in `p/` (blender_script.watch_file_lookups), so a model
+# that names a primitive (`stud.dat`, `48/4-4cyli.dat`) directly gets it drawn;
+# looking in `parts/` alone listed it as not in the library.
+_PART_FOLDERS = ("parts", "p")
+
+
 def part_description(library: Path, name: str) -> str | None:
-    """Description of `parts/<name>`, or None when the library has no such part."""
+    """Description of `parts/<name>`, else of `p/<name>`, or None when the
+    library has neither."""
     rel = normalise_name(name)
     if any(seg in ("", ".", "..") for seg in rel.split("/")):
         return None
-    candidate = library / "parts" / rel
-    try:
-        found = candidate.is_file()
-    except OSError as exc:
-        # is_file() answers False for a missing file but raises for a name the
-        # filesystem cannot hold (past NAME_MAX), which names no part either.
-        # Any other error is the library being unreadable, not the part absent.
-        if exc.errno != errno.ENAMETOOLONG:
-            raise
-        return None
-    return _header_description(candidate) if found else None
+    for folder in _PART_FOLDERS:
+        candidate = library / folder / rel
+        try:
+            found = candidate.is_file()
+        except OSError as exc:
+            # is_file() answers False for a missing file but raises for a name
+            # the filesystem cannot hold (past NAME_MAX), which names no part
+            # in any folder. Any other error is the library being unreadable,
+            # not the part absent.
+            if exc.errno != errno.ENAMETOOLONG:
+                raise
+            return None
+        if found:
+            return _header_description(candidate)
+    return None
 
 
 # --------------------------------------------------------------------------
@@ -506,6 +567,12 @@ def lookup_colour(query: str, library: Path | None) -> dict:
         code = parse_colour_code(wanted)
     except ValueError:
         needle = _squash(wanted)
+        if not needle:
+            # Only `_`, `-` and spaces: "" is a substring of every name, so
+            # this is the empty query, refused as one, not the whole table.
+            raise ValueError(
+                "empty colour query; give a code or part of a name"
+            ) from None
         matches = [c for c in colours.values() if needle in _squash(c["name"])]
         matches.sort(key=lambda c: (_squash(c["name"]) != needle, c["code"]))
         return {"query": query, "by": "name", "matches": matches}
@@ -536,13 +603,33 @@ def lookup_colour(query: str, library: Path | None) -> dict:
 _HEADER_CACHE: dict[str, tuple[int, int, str]] = {}
 
 
+# The errors `Path.is_file()` reads as "no file there" (pathlib's ignored
+# errnos); part_description asks it about the same library.
+_NO_FILE_ERRNOS = frozenset({errno.ENOENT, errno.ENOTDIR, errno.EBADF, errno.ELOOP})
+
+
+def _is_file(entry: os.DirEntry) -> bool:
+    """`Path.is_file()` for a scandir entry, so the search and part_description
+    agree on every entry. `DirEntry.is_file()` absorbs only a missing target,
+    and raised for a symlink loop (ELOOP) or a link through a regular file
+    (ENOTDIR), so one such entry among the parts made every search fail. Any
+    other error (EACCES) is the library unreadable: raised, as
+    part_description raises it, not an entry dropped from every result."""
+    try:
+        return entry.is_file()
+    except OSError as exc:
+        if exc.errno not in _NO_FILE_ERRNOS:
+            raise
+        return False
+
+
 def _part_index(parts_dir: Path) -> list[tuple[str, str]]:
     entries = []
     with os.scandir(parts_dir) as listing:
         for entry in listing:
-            if not entry.name.lower().endswith(".dat") or not entry.is_file():
+            if not entry.name.lower().endswith(".dat") or not _is_file(entry):
                 continue
-            stat = entry.stat()
+            stat = entry.stat()  # cached by is_file(): no second lookup
             cached = _HEADER_CACHE.get(entry.path)
             if cached is None or cached[:2] != (stat.st_mtime_ns, stat.st_size):
                 cached = (

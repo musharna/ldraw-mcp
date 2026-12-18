@@ -391,12 +391,6 @@ def _keep_mtime(path: Path, text: str, mtime_ns: int) -> None:
     os.utime(path, ns=(mtime_ns, mtime_ns))
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="bom._colours_cached is keyed on LDConfig.ldr's mtime alone, so a "
-    "rewrite at the same mtime (any size) is answered from the old file",
-)
 def test_a_rewritten_ldconfig_is_read_again_like_a_rewritten_part(tmp_path):
     lib = tmp_path / "lib"
     (lib / "parts").mkdir(parents=True)
@@ -445,12 +439,6 @@ def test_a_rewritten_ldconfig_is_read_again_like_a_rewritten_part(tmp_path):
     ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="bom.lookup_colour and bom.load_colours return the lru_cache's own "
-    "dicts, so a caller's edit to one answer changes every later answer",
-)
 def test_editing_an_answer_does_not_change_the_next_answer(tmp_path):
     # Its own LDConfig.ldr, so the cache entry this test may spoil is keyed
     # on a path no other test reads.

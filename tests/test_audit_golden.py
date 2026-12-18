@@ -345,11 +345,6 @@ def test_an_ldconfig_line_parses_to_one_normalised_entry():
 EMPTY_COLOUR = "empty colour query; give a code or part of a name"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="bom.lookup_colour: a query of only separators ('_', '-') squashes to '' "
-    "and returns all 322 colours instead of the empty-query refusal",
-)
 @pytest.mark.parametrize("query", ["_", " - "])
 def test_a_query_of_only_separators_is_refused_like_a_blank_one(query):
     # Positive control: a real name is answered.

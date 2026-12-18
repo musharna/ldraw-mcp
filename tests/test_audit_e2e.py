@@ -428,11 +428,6 @@ def test_bill_of_materials_counts_without_a_library_and_says_so(tmp_path):
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="bom.part_description looks only in parts/, so a file the library has in p/ "
-    "(which the renderer's importer finds) is reported as not in the library",
-)
 def test_a_primitive_the_library_has_is_not_reported_missing(library):
     (library / "p").mkdir()
     (library / "p" / "stud.dat").write_text("0 Stud\n0 Name: stud.dat\n")
@@ -503,11 +498,6 @@ def test_lookup_color_by_code_direct_colour_and_name(library):
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="bom.lookup_colour refuses an empty query but squashes '_'/'-' to an empty "
-    "needle, which matches and returns every colour in LDConfig.ldr",
-)
 def test_a_query_of_only_separators_is_refused_like_an_empty_one(library):
     # Positive control: a real fragment returns just its matches.
     assert [

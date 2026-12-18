@@ -137,12 +137,6 @@ def _run_setup(monkeypatch, *argv) -> int | str | None:
 # ---------------------------------------------------------------- bom: called twice
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="lookup_colour returns load_colours' lru_cache entries themselves; "
-    "a caller editing a returned match rewrites every later lookup and BOM",
-)
 def test_editing_a_returned_colour_does_not_change_the_next_answer(tmp_path):
     library = _library(tmp_path / "lib", RED_LINE + BLUE_LINE)
 
@@ -193,12 +187,6 @@ def test_bom_and_search_results_are_the_callers_own_to_edit(tmp_path):
     ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="load_colours caches on (path, mtime) alone; an LDConfig.ldr "
-    "rewritten without an mtime change is served stale for the process's life",
-)
 def test_an_ldconfig_rewritten_within_one_timestamp_tick_is_read_again(tmp_path):
     library = _library(tmp_path / "lib", RED_LINE)
     config = library / "LDConfig.ldr"
@@ -229,12 +217,6 @@ def test_an_ldconfig_rewritten_within_one_timestamp_tick_is_read_again(tmp_path)
 # ---------------------------------------------------------------- bom: wrong type
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=pytest.fail.Exception,
-    reason="parse_ldconfig(bytes) compares bytes tokens to str, matches no "
-    "line, and returns {} instead of refusing the type",
-)
 def test_ldconfig_bytes_are_refused_not_read_as_a_library_with_no_colours():
     text = RED_LINE + BLUE_LINE
     # Positive control: the text parses to both colours.

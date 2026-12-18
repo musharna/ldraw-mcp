@@ -2,6 +2,46 @@
 
 ## Unreleased
 
+- **`bill_of_materials` ends a model's lines where the renderer does.** It
+  split a model with `str.splitlines()`, which also breaks a line at U+2028,
+  U+2029, U+0085, form feed, vertical tab and `\x1c`-`\x1e`. The importer in
+  Blender reads the model as a text file, where those are characters inside a
+  line, so a part line after one of them in a comment was counted but never
+  drawn, and each refusal after it named the wrong line. A line now ends only
+  at `\n`, `\r\n` or `\r`. LDConfig.ldr is read the same way.
+- **`bill_of_materials` checks the file it reads, not the one it looked at.**
+  A model or sibling file was checked by name (a regular file, at most 32 MiB)
+  and then opened by name again and read to the end. A file that grew in
+  between was read whole, and a FIFO or a link to `/dev/zero` put in its place
+  blocked the call forever or read until memory ran out. The file is now
+  opened without waiting, checked again as opened, and read no further than
+  the limit.
+- **`search_parts` skips a parts-folder link that leads to no file.** One
+  symlink loop, or one link through a regular file, among the library's parts
+  made every search fail ("Too many levels of symbolic links", "Not a
+  directory"). Such an entry is now not a part, as `bill_of_materials` already
+  treated it, and the search returns the rest. An entry the filesystem will
+  not let the server look at (permission denied) still refuses the search, as
+  it refuses a bill of materials.
+- **`bom.load_colours` and `bom.lookup_colour` return copies.** They returned
+  the process-wide cache of LDConfig.ldr itself, so a Python caller that edited
+  a result changed every later colour lookup and bill of materials in the
+  process. The MCP tools were not affected (their results are serialised and
+  never edited).
+- **A rewritten LDConfig.ldr is read again even if its mtime did not move.**
+  The parsed colour table was cached on the file's mtime alone, so on a
+  filesystem that keeps mtimes to the second, an LDConfig.ldr rewritten within
+  that second kept its old colours until the server restarted or the file was
+  touched again. The cache now keys on mtime and size, as the part-header
+  cache already did.
+- **`lookup_color` refuses a query of nothing but separators.** A blank query
+  was refused, but `_`, `-` or ` - ` squashed to an empty name and matched
+  every colour in LDConfig.ldr. It is now refused with the same message.
+- **`bill_of_materials` finds a primitive the model names directly.** A model
+  line naming a primitive such as `stud.dat` or `48/4-4cyli.dat` is drawn from
+  the library's `p/` folder, but the parts list looked only in `parts/`, so it
+  reported the primitive under `parts_not_in_library` with no description. It
+  now looks in `parts/` and then `p/`.
 - **A failed `ldraw-mcp-setup` no longer passes as installed on the next
   run.** Both installers skip when their folder exists (`parts/` for the
   library, `io_scene_importldraw/` for the addon). An extraction that stopped

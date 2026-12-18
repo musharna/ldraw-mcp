@@ -510,12 +510,6 @@ def test_check_renderer_does_not_call_an_unexecutable_blender_available(
 # ------------------------------------------------------------- bill_of_materials
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=ContractDefect,
-    reason="bill_of_materials looks only in parts/, so a library primitive "
-    "(p/4-4cyli.dat) the renderer finds is listed as not in the library",
-)
 def test_a_library_primitive_is_in_the_library(home, monkeypatch, tmp_path):
     """bill_of_materials documents `parts_not_in_library` as "a part the
     library lacks", the counterpart of the render tools' "could not be found

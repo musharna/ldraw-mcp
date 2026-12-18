@@ -267,12 +267,6 @@ def _counted_as_a_text_file_reads_it(text: str) -> list[tuple[str, int, int]]:
     return sorted((p, c, q) for (p, c), q in rows.items())
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="bom._split_sections splits with str.splitlines(), which also breaks at "
-    "VT/FF/FS/GS/RS/NEL/U+2028/U+2029, so a part hidden in a comment is counted",
-)
 def test_a_line_break_that_ldraw_does_not_have_hides_nothing_in_a_comment():
     def model(sep):
         return f"0 a note{sep}{_line(4, '3002.dat')}\n{_line(4, '3001.dat')}\n"

@@ -390,11 +390,6 @@ def test_every_library_colour_round_trips_by_name_and_by_code(code):
     assert entry in by_name
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="bom.lookup_colour returns the lru_cache'd LDConfig dicts themselves; a caller editing its result rewrites later bill_of_materials/lookup answers",
-)
 def test_editing_a_lookup_result_does_not_change_later_answers():
     model = line(4, "3001.dat") + "\n"
     before = bom.bill_of_materials(text=model, library=FIXTURE_LIBRARY)["rows"][0][

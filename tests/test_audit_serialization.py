@@ -412,13 +412,6 @@ def test_a_model_read_from_disk_counts_the_same_as_its_text(
     assert str(info.value).startswith(f"{model} is not UTF-8 text: ")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="bom._split_sections splits model text with str.splitlines(), which "
-    "also breaks at U+2028/U+0085/\\f/\\v/\\x1c-\\x1e; LDraw and the importer's "
-    "readlines() break only at CR/LF, so the parts list counts parts the render "
-    "never draws",
-)
 def test_only_cr_and_lf_end_an_ldraw_line():
     # Positive control: on its own line the brick is counted.
     assert bom.bill_of_materials(text=f"0 note\n{BRICK}\n")["total_parts"] == 1

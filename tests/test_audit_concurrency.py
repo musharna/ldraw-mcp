@@ -265,11 +265,6 @@ def cold_caches(monkeypatch):
     bom._colours_cached.cache_clear()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="load_colours keys its cache on mtime alone: an LDConfig.ldr rewritten "
-    "within one timestamp tick is served stale (size differs, cache ignores it)",
-)
 def test_an_ldconfig_rewritten_within_one_mtime_tick_is_read_again(
     tmp_path, cold_caches
 ):

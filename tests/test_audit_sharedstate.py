@@ -88,11 +88,6 @@ def _set_mtime(path: Path, ns: int) -> None:
 # --------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="lookup_colour returns the LDConfig cache's own entry dicts; a caller "
-    "that edits a match changes every later lookup_colour and bill_of_materials",
-)
 def test_editing_a_lookup_colour_match_does_not_change_the_next_answer(tmp_path):
     library = _library(tmp_path / "lib", BLUE + RED)
 
@@ -112,11 +107,6 @@ def test_editing_a_lookup_colour_match_does_not_change_the_next_answer(tmp_path)
     assert (row["color_name"], row["color_rgb"]) == ("Red", "#B40000")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="load_colours returns the lru_cache's own dict; a caller that adds or "
-    "removes a code changes which codes every later call reports as known",
-)
 def test_editing_the_dict_load_colours_returns_does_not_change_the_next_call(
     tmp_path,
 ):
@@ -135,12 +125,6 @@ def test_editing_the_dict_load_colours_returns_does_not_change_the_next_call(
     assert [r["color_name"] for r in result["rows"]] == ["Red", None]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="_colours_cached is keyed on LDConfig.ldr's mtime alone; a rewrite "
-    "that keeps the mtime (coarse-timestamp filesystem, cp -p, rsync -t) "
-    "serves the old colours for the life of the process",
-)
 def test_an_ldconfig_rewritten_with_its_old_mtime_is_read_again(tmp_path):
     library = _library(tmp_path / "lib", RED)
     config = library / "LDConfig.ldr"

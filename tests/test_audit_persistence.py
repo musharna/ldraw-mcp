@@ -390,13 +390,6 @@ def test_inline_text_with_a_byte_order_mark_counts_like_the_file_it_came_from(
 UNICODE_ONLY_BREAKS = ["\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", " ", " "]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=StillBroken,
-    reason="bom._split_sections: str.splitlines() also breaks at \\x0b, \\x0c, "
-    "\\x1c-\\x1e, U+0085, U+2028 and U+2029, so a comment holding one is split; "
-    "a model the renderer reads is refused, and every later line number is off",
-)
 def test_only_ldraw_line_endings_split_a_model_into_lines(tmp_path):
     brick = _line(4, "3001.dat")
     counted = {
@@ -516,14 +509,6 @@ def test_a_part_file_stored_in_upper_case_is_in_the_library(tmp_path):
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=StillBroken,
-    reason="bom._colours_cached: keyed on LDConfig.ldr's mtime alone, so a "
-    "rewrite that keeps the mtime (coarse-mtime filesystems, cp -p, unzip, "
-    "rsync -t) is served stale for the life of the server; the part-header "
-    "cache beside it keys on size as well",
-)
 def test_an_ldconfig_rewritten_under_the_same_mtime_is_read_again(tmp_path):
     library = _library(tmp_path / "ldraw", {"3001.dat": b"0 Brick  2 x  4\n"})
     config, part = library / "LDConfig.ldr", library / "parts" / "3001.dat"

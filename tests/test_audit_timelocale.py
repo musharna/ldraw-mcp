@@ -423,12 +423,6 @@ def _cold_caches(monkeypatch):
     bom._colours_cached.cache_clear()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="bom.load_colours caches on mtime_ns alone: an LDConfig.ldr rewritten "
-    "within one mtime tick (FAT 2 s, HFS+/ext3 1 s) keeps serving the old colours",
-)
 def test_a_rewrite_that_keeps_the_mtime_is_seen_by_both_library_caches(
     tmp_path, _cold_caches
 ):

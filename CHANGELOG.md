@@ -36,7 +36,7 @@
   cache already did.
 - **`lookup_color` refuses a query of nothing but separators.** A blank query
   was refused, but `_`, `-` or ` - ` squashed to an empty name and matched
-  every colour in LDConfig.ldr. It is now refused the same way, by name.
+  every colour in LDConfig.ldr. It is now refused with the same message.
 - **`bill_of_materials` finds a primitive the model names directly.** A model
   line naming a primitive such as `stud.dat` or `48/4-4cyli.dat` is drawn from
   the library's `p/` folder, but the parts list looked only in `parts/`, so it

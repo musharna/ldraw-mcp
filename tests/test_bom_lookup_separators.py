@@ -25,10 +25,8 @@ FIXTURE_LIBRARY = Path(__file__).resolve().parent / "data" / "ldraw"
 def test_a_query_of_only_separators_is_refused(query):
     with pytest.raises(ValueError) as caught:
         bom.lookup_colour(query, FIXTURE_LIBRARY)
-    assert str(caught.value) == (
-        f"colour query {query!r} has nothing but separators; "
-        "give a code or part of a name"
-    )
+    # the same refusal, word for word, as a blank query
+    assert str(caught.value) == "empty colour query; give a code or part of a name"
 
 
 @pytest.mark.parametrize(
@@ -69,7 +67,7 @@ def test_the_refusal_reaches_an_mcp_client_beside_a_query_that_matches(monkeypat
     text = "".join(b.text for b in refused.content if b.type == "text")
     assert refused.is_error
     assert re.fullmatch(r"Error executing tool lookup_color: (.+)", text).group(1) == (
-        "colour query '_' has nothing but separators; give a code or part of a name"
+        "empty colour query; give a code or part of a name"
     )
 
     answered = asyncio.run(call("dark_blue"))

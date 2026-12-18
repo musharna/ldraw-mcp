@@ -346,14 +346,9 @@ def test_lookup_colour_answers_any_query_or_refuses_a_blank_one(query):
     try:
         result = bom.lookup_colour(query, FIXTURE_LIBRARY)
     except ValueError as exc:
-        if not query.strip():
-            assert str(exc) == "empty colour query; give a code or part of a name"
-        else:  # a name of only `_`, `-` and spaces would match every colour
-            assert not bom._squash(query.strip())
-            assert str(exc) == (
-                f"colour query {query!r} has nothing but separators; "
-                "give a code or part of a name"
-            )
+        # blank, or only `_`, `-` and spaces (which would match every colour)
+        assert not bom._squash(query.strip())
+        assert str(exc) == "empty colour query; give a code or part of a name"
         return
     assert result["query"] == query
     assert result["by"] in ("code", "name")

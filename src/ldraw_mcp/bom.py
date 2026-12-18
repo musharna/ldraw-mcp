@@ -70,7 +70,15 @@ def _lines(text: str) -> list[str]:
     """The lines of `text` as a file opened in text mode reads them: ended by
     `\\n`, `\\r\\n` or `\\r` and nothing else. `str.splitlines()` also breaks
     at U+2028, form feed, `\\x1c` and five more, which the importer in Blender
-    reads as characters inside a line."""
+    reads as characters inside a line.
+
+    TypeError for bytes, by name: a file's `read_bytes()` handed over by
+    mistake would otherwise match no line and read as a file with nothing in
+    it (an LDConfig.ldr with no colours)."""
+    if not isinstance(text, str):
+        raise TypeError(
+            f"LDraw text must be str, not {type(text).__name__}; decode the bytes first"
+        )
     return _LINE_BREAK.split(text)
 
 
@@ -560,10 +568,10 @@ def lookup_colour(query: str, library: Path | None) -> dict:
     except ValueError:
         needle = _squash(wanted)
         if not needle:
-            # "" is a substring of every name: the whole table, not a match
+            # Only `_`, `-` and spaces: "" is a substring of every name, so
+            # this is the empty query, refused as one, not the whole table.
             raise ValueError(
-                f"colour query {query!r} has nothing but separators; "
-                "give a code or part of a name"
+                "empty colour query; give a code or part of a name"
             ) from None
         matches = [c for c in colours.values() if needle in _squash(c["name"])]
         matches.sort(key=lambda c: (_squash(c["name"]) != needle, c["code"]))

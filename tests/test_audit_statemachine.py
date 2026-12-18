@@ -174,41 +174,35 @@ def test_a_failed_download_leaves_nothing_a_retry_mistakes_for_an_install(
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="setup_cli.install_ldraw_library: an extraction that fails after "
-    "parts/ exists leaves a half library that the next run skips as present "
-    "and reports 'Setup complete'",
-)
 def test_a_library_extraction_that_failed_part_way_is_not_present_on_retry(
     monkeypatch, home, capsys
 ):
+    """Was a strict xfail: the failed run left a half library (`parts/` with
+    the members written before the refusal), which the next run skipped as
+    present and reported 'Setup complete'. Fixed in #120: a failed
+    extraction removes what it created, so the retry downloads again."""
     lib = home / ".ldraw"
     net = Network(monkeypatch, library=LIBRARY_ZIP_BREAKS)
-    # Positive control: the first run sees the failure and says so.
-    with control("the first run sees the failure and says so"):
-        require(_setup(monkeypatch, "--skip-addon") == 1, "the first run exits 1")
-        require(net.urls == [LIBRARY_URL], f"one download: {net.urls}")
-        out = capsys.readouterr().out
-        require(
-            f"[ldraw] refusing the downloaded archive: [Errno 17] File exists: '{lib / 'parts' / 'x'}'\n"
-            in out,
-            f"the refusal is logged: {out!r}",
-        )
-        require(
-            (lib / "parts" / "3001.dat").exists(), "the failure left a half library"
-        )
-        require(
-            not (lib / "parts" / "x" / "y.dat").exists(), "the break is where planned"
-        )
-
-    # The retry, against the same broken archive, must not end in success:
-    # nothing has made the library whole since the run that failed.
-    with control("the retry runs to an exit code"):
-        code = _setup(monkeypatch, "--skip-addon")
+    # The first run sees the failure, says so, and leaves no half library.
+    assert _setup(monkeypatch, "--skip-addon") == 1
+    assert net.urls == [LIBRARY_URL]
     out = capsys.readouterr().out
-    assert code == 1, out
+    assert (
+        f"[ldraw] refusing the downloaded archive: [Errno 17] File exists: '{lib / 'parts' / 'x'}'\n"
+        in out
+    ), out
+    assert not (lib / "parts").exists()
+
+    # The retry, against the same broken archive, fetches again and fails
+    # again: nothing has made the library whole since the run that failed.
+    assert _setup(monkeypatch, "--skip-addon") == 1
+    assert net.urls == [LIBRARY_URL, LIBRARY_URL]
+    capsys.readouterr()
+
+    # Positive control: with a good archive the retry installs.
+    net.library = LIBRARY_ZIP
+    assert _setup(monkeypatch, "--skip-addon") == 0
+    assert (lib / "parts" / "3001.dat").read_bytes() == b"0 Brick\n"
 
 
 # ---------------------------------------------------------------- setup: addon
@@ -254,41 +248,37 @@ def test_a_blender_version_added_after_the_install_gets_the_addon(
     assert (v42 / "io_scene_importldraw" / "__init__.py").exists(), out
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="setup_cli.install_importldraw_addon: an extraction that fails "
-    "part-way leaves io_scene_importldraw/ behind, and the next run skips it "
-    "as installed and reports 'Setup complete'",
-)
 def test_an_addon_extraction_that_failed_part_way_is_not_installed_on_retry(
     monkeypatch, home, capsys
 ):
+    """Was a strict xfail: the failed run left `io_scene_importldraw/`
+    behind, which the next run skipped as installed and reported 'Setup
+    complete'. Fixed in #120: a failed install removes what it created, and
+    a filesystem refusal is reported against the folder it happened in."""
     v41 = _addons(home, "4.1")
     v41.parent.mkdir(parents=True)
     dest = v41 / "io_scene_importldraw"
     net = Network(monkeypatch, addon=ADDON_ZIP_BREAKS)
 
-    # Positive control: the first run sees the failure and says so.
-    with control("the first run sees the failure and says so"):
-        require(_setup(monkeypatch, "--skip-library") == 1, "the first run exits 1")
-        out = capsys.readouterr().out
-        require(
-            f"[addon] refusing the downloaded archive: [Errno 17] File exists: '{dest / 'x'}'\n"
-            in out,
-            f"the refusal is logged: {out!r}",
-        )
-        require(
-            net.urls == [setup_cli.IMPORTLDRAW_LATEST_API, ASSET_URL],
-            f"one release query, one download: {net.urls}",
-        )
-        require(dest.is_dir(), "the failure left a half addon")
-
-    # Same broken release, run again: nothing has completed the addon.
-    with control("the retry runs to an exit code"):
-        code = _setup(monkeypatch, "--skip-library")
+    # The first run sees the failure, says so, and leaves no half addon.
+    assert _setup(monkeypatch, "--skip-library") == 1
     out = capsys.readouterr().out
-    assert code == 1, out
+    assert (
+        f"[addon] could not install into {dest}: [Errno 17] File exists: '{dest / 'x'}'\n"
+        in out
+    ), out
+    assert net.urls == [setup_cli.IMPORTLDRAW_LATEST_API, ASSET_URL]
+    assert not dest.exists()
+
+    # Same broken release, run again: it is fetched again and fails again.
+    assert _setup(monkeypatch, "--skip-library") == 1
+    assert net.urls == [setup_cli.IMPORTLDRAW_LATEST_API, ASSET_URL] * 2
+    capsys.readouterr()
+
+    # Positive control: with a good release the retry installs.
+    net.addon = ADDON_ZIP
+    assert _setup(monkeypatch, "--skip-library") == 0
+    assert (dest / "__init__.py").read_bytes() == b"# addon\n"
 
 
 def test_setup_moves_check_renderer_from_not_found_to_the_installed_library(

@@ -370,7 +370,10 @@ def test_a_package_root_without_init_py_fails_and_names_the_missing_file(
         + f"[addon] WARNING: {dest}/__init__.py missing after install\n"
         + MANUAL_STEP
     )
-    assert _tree(dest) == {"logo": None, "logo/logo3.dat": "0 logo\n"}
+    # What the install wrote is removed: a package folder left behind would
+    # make the next run skip with "already installed" (2026-12-15 review).
+    assert not dest.exists()
+    assert _tree(addons) == {}
 
     # Positive control, same test: the real root finder on the same archive.
     monkeypatch.setattr(setup_cli, "_addon_root_in_zip", real_root)

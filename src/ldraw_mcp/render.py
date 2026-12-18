@@ -409,10 +409,7 @@ def render_ldraw_report(
             str(Path(ldr_path).absolute()),
             "--out",
             prefix,
-            # float() first: the script parses each azimuth with float(), and
-            # str() of an accepted Fraction is `1/3`, which float() refuses.
-            # check_render_request has already shown float() of each is finite.
-            "--azimuths=" + ",".join(str(float(a)) for a in azimuths),
+            "--azimuths=" + ",".join(str(a) for a in azimuths),
             "--samples",
             str(samples),
             "--resolution",

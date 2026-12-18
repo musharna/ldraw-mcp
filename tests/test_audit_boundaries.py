@@ -240,7 +240,7 @@ def test_every_azimuth_check_render_request_accepts_is_one_blender_can_read(
 
     # positive control: float and int azimuths are rendered once each
     cmd = command_for([0.5, 90])
-    assert _azimuth_arg(cmd) == "0.5,90.0"
+    assert _azimuth_arg(cmd) == "0.5,90"
     assert _views_blender_script_renders(monkeypatch, tmp_path, cmd) == 2
 
     # Either fix is right: refuse a Fraction up front, or send it as a float.

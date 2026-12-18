@@ -10,7 +10,8 @@ Each test drives a defect that was reproduced on the code before its fix:
   `ldraw-mcp-setup` expands the same value and installs into `$HOME/lib`;
 - an azimuth `check_render_request` accepts (a `Fraction`) was formatted with
   `str()` as `1/3`, which the render script's `float()` cannot parse, so the
-  render failed inside Blender after the request had been accepted;
+  render failed inside Blender after the request had been accepted (fixed on
+  the reading side by #123: the script's `parse_args` reads a fraction);
 - a model or library path starting with `-` was passed as its own argv item,
   which the render script's argparse reads as an option and exits 2 on;
 - one byte of Blender's output that is not in the locale's encoding made

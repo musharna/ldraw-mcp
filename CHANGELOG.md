@@ -129,10 +129,6 @@
   Output Blender printed outside the locale's encoding raised
   `UnicodeDecodeError` after the views had rendered. Such bytes now read as
   the replacement character U+FFFD (`�`) in an error's log tail.
-- **Called from Python, `render_ldraw` accepts every azimuth its check
-  accepts.** A `fractions.Fraction` azimuth passed the check, then reached
-  Blender as `1/3`, which the render script could not parse, and the render
-  failed. Each azimuth is now sent as a float.
 - **`check_renderer` reports an override the filesystem rejects on its own
   line.** On Python 3.11-3.13 an `LDRAW_MCP_BLENDER` or `LDRAW_LIBRARY_PATH`
   that the filesystem cannot look at (a name longer than it allows, a folder

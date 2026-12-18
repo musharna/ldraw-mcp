@@ -140,10 +140,9 @@ def test_the_script_reads_back_exactly_what_was_asked_for(
         assert Path(args.ldr) == Path.cwd() / name
         assert Path(args.ldraw_dir) == lib
         assert (args.samples, args.resolution) == (samples, resolution)
-        # float() is what the script applies to each azimuth.
-        assert [float(a) for a in args.azimuths.split(",")] == [
-            float(a) for a in azimuths
-        ]
+        # parse_args reads --azimuths into the list of floats the script
+        # renders; consumed as returned, never re-split.
+        assert args.azimuths == [float(a) for a in azimuths]
 
 
 # --------------------------------------------------------------- the report

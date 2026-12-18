@@ -116,7 +116,7 @@ spec.loader.exec_module(script)
 args = script.parse_args()
 model_text = Path(args.ldr).read_text()
 Path(plan["record"]).write_text(json.dumps({"ldr": args.ldr, "text": model_text}))
-for i in range(len(args.azimuths.split(","))):
+for i in range(len(args.azimuths)):
     shutil.copyfile(plan["view"], f"{args.out}_{i}.png")
 print(script.REPORT_PREFIX + json.dumps({"missing": [], "refused": []}))
 """

@@ -518,13 +518,6 @@ def _under_both_locales(tmp_path, script, *args, env=None, name):
     return answers
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="server.render_ldraw_text writes the model with Path.write_text() "
-    "in the locale's encoding, so Blender's input bytes (or a refusal) depend "
-    "on the server's locale",
-)
 def test_inline_model_reaches_blender_as_the_same_bytes_under_every_locale(
     tmp_path, monkeypatch
 ):

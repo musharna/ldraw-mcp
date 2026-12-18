@@ -685,13 +685,6 @@ def _non_utf8_child(tmp_path: Path, body: str, payload: dict, env: dict) -> dict
     return result
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="server.py:207 writes render_ldraw_text's model with "
-    "Path.write_text(ldr) in the host's locale codec, not UTF-8: on a non-UTF-8 "
-    "host a model with any non-ASCII character is refused ('ascii' codec can't "
-    "encode) though bill_of_materials accepts the same text",
-)
 def test_render_ldraw_text_hands_blender_utf8_whatever_the_host_locale(tmp_path):
     body = """
 import locale

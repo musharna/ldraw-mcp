@@ -209,6 +209,29 @@ def test_an_override_under_a_file_names_nothing_as_before(
     assert str(caught.value) == f"{var} is set to {bad!r}, which {nothing}; {advice}"
 
 
+def test_a_library_whose_parts_is_a_file_has_no_parts_folder(
+    env, tmp_path, monkeypatch
+):
+    """The contract's "stat() succeeds" row for the library: parts/ must be a
+    folder. stat() of a file named `parts` succeeds, so only the S_ISDIR check
+    tells it from a library."""
+    fake = tmp_path / "fake-lib"
+    fake.mkdir()
+    (fake / "parts").write_text("not a folder\n")
+    monkeypatch.setenv("LDRAW_LIBRARY_PATH", str(fake))
+    with pytest.raises(ldraw_render.LDrawRenderError) as caught:
+        ldraw_render.ldraw_library_dir()
+    assert str(caught.value) == (
+        f"LDRAW_LIBRARY_PATH is set to {str(fake)!r}, which has no parts/ folder; "
+        f"{_LIBRARY[2]}"
+    )
+    # Positive control: the same shape with parts/ a folder is the library.
+    real = tmp_path / "real-lib"
+    (real / "parts").mkdir(parents=True)
+    monkeypatch.setenv("LDRAW_LIBRARY_PATH", str(real))
+    assert ldraw_render.ldraw_library_dir() == real
+
+
 def test_check_renderer_reports_an_unusable_override_on_its_own_line(
     env, tmp_path, monkeypatch
 ):

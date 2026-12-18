@@ -236,8 +236,25 @@ def check_render_request(
 def _look_up(var: str, env: str, path: Path) -> os.stat_result | None:
     """os.stat of the path an override names; None when nothing is there.
 
-    Any other refusal from the filesystem (a name past NAME_MAX, a folder it
-    may not enter, a symlink loop) is raised as LDrawRenderError naming `var`.
+    The contract of both overrides, the same on every supported Python, is
+    decided here and in the two lookups below, and nowhere else:
+
+      unset or ""           the default search (PATH, ~/.local/bin/blender;
+                            ~/.ldraw, /usr/share/ldraw)
+      stat() succeeds       used: LDRAW_MCP_BLENDER as given; for
+                            LDRAW_LIBRARY_PATH (a leading ~ expanded), only
+                            when parts/ under it is a directory
+      ENOENT or ENOTDIR     "<VAR> is set to '<v>', which does not exist; ..."
+                            (library: "which has no parts/ folder; ...")
+      any other OSError     "<VAR> is set to '<v>', which cannot be looked up
+                            (<strerror>); point it at a path this user can
+                            read, or unset it"
+      ~user, no such user   (library only) "... which cannot be looked up
+                            (its ~ names no home folder); ..."
+
+    A test of the three filesystem rows injects its fault at os.stat, the one
+    call each of them reaches, not at pathlib.
+
     os.stat, not Path.exists()/is_dir(): those answer False for ENOENT,
     ENOTDIR, EBADF and ELOOP and raise the rest on Python 3.11-3.13, and
     answer False for every OSError on 3.14, so the same override was refused

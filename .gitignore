@@ -20,3 +20,7 @@ venv/
 
 # benchmark virtualenvs, LDraw library download, raw results (bench/run.py)
 bench/.work/
+
+# coverage.py data from a local pytest-cov run
+.coverage
+.coverage.*

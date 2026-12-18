@@ -16,10 +16,13 @@
   blocked the call forever or read until memory ran out. The file is now
   opened without waiting, checked again as opened, and read no further than
   the limit.
-- **`search_parts` skips a parts-folder entry it cannot look at.** One symlink
-  loop among the library's parts made every search fail with "Too many levels
-  of symbolic links". Such an entry is now not a part, as `bill_of_materials`
-  already treated it, and the search returns the rest.
+- **`search_parts` skips a parts-folder link that leads to no file.** One
+  symlink loop, or one link through a regular file, among the library's parts
+  made every search fail ("Too many levels of symbolic links", "Not a
+  directory"). Such an entry is now not a part, as `bill_of_materials` already
+  treated it, and the search returns the rest. An entry the filesystem will
+  not let the server look at (permission denied) still refuses the search, as
+  it refuses a bill of materials.
 - **`bom.load_colours` and `bom.lookup_colour` return copies.** They returned
   the process-wide cache of LDConfig.ldr itself, so a Python caller that edited
   a result changed every later colour lookup and bill of materials in the

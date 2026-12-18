@@ -65,3 +65,72 @@ def test_an_unreadable_parts_folder_is_still_refused(tmp_path):
     the library missing and still refuses the search."""
     with pytest.raises(FileNotFoundError):
         bom.search_parts("brick", tmp_path)
+
+
+def test_a_link_through_a_regular_file_is_skipped_as_path_is_file_does(tmp_path):
+    """`x.dat -> plain/sub` where `plain` is a file: `DirEntry.is_file()`
+    raises NotADirectoryError (ENOTDIR) on 3.11-3.13, `Path.is_file()` answers
+    False. The search used to fail on it as it did on a loop."""
+    library = _library(tmp_path)
+    (library / "plain").write_text("not a folder\n")
+    os.symlink(library / "plain" / "sub", library / "parts" / "notdir.dat")
+    bom._HEADER_CACHE.clear()
+
+    got = bom.search_parts("brick", library)
+
+    assert [p["part"] for p in got["parts"]] == ["3001.dat", "3003.dat"]
+    assert bom.part_description(library, "notdir.dat") is None
+
+
+class _Unlookable:
+    """A scandir entry whose target the filesystem will not let us look at.
+
+    Root (which this suite may run as) passes every permission check, so EACCES
+    cannot be made with chmod here; this entry raises it the way
+    `DirEntry.is_file()` does for a link into a folder without search
+    permission."""
+
+    name = "denied.dat"
+    path = "/nonexistent/denied.dat"
+
+    def is_file(self):
+        raise PermissionError(13, "Permission denied", self.path)
+
+
+class _Listing:
+    def __init__(self, entries):
+        self._entries = entries
+
+    def __enter__(self):
+        return iter(self._entries)
+
+    def __exit__(self, *exc):
+        return False
+
+
+def test_an_entry_the_library_will_not_let_us_look_at_is_still_refused(
+    tmp_path, monkeypatch
+):
+    """Only the errors `Path.is_file()` reads as "no file" (ENOENT, ENOTDIR,
+    EBADF, ELOOP) mean "not a part". Any other is the library unreadable, and
+    part_description raises it for the same entry, so the search must too
+    rather than drop the entry from every result without a word."""
+    library = _library(tmp_path)
+    os.symlink("loop.dat", library / "parts" / "loop.dat")
+    real_scandir = os.scandir
+
+    def with_denied(path):
+        with real_scandir(path) as listing:
+            entries = list(listing)
+        return _Listing([*entries, _Unlookable()])
+
+    monkeypatch.setattr(bom.os, "scandir", with_denied)
+    bom._HEADER_CACHE.clear()
+    with pytest.raises(PermissionError) as caught:
+        bom.search_parts("brick", library)
+    assert caught.value.errno == 13
+
+    # control, same listing without the denied entry: the loop is skipped
+    monkeypatch.setattr(bom.os, "scandir", real_scandir)
+    got = bom.search_parts("brick", library)
+    assert [p["part"] for p in got["parts"]] == ["3001.dat", "3003.dat"]

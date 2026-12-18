@@ -595,15 +595,23 @@ def lookup_colour(query: str, library: Path | None) -> dict:
 _HEADER_CACHE: dict[str, tuple[int, int, str]] = {}
 
 
+# The errors `Path.is_file()` reads as "no file there" (pathlib's ignored
+# errnos); part_description asks it about the same library.
+_NO_FILE_ERRNOS = frozenset({errno.ENOENT, errno.ENOTDIR, errno.EBADF, errno.ELOOP})
+
+
 def _is_file(entry: os.DirEntry) -> bool:
-    """`os.path.isfile` for a scandir entry: False for an entry whose target
-    cannot be looked at. `DirEntry.is_file()` absorbs only a missing target and
-    raised for a symlink loop (ELOOP), so one such entry among the parts made
-    every search fail; `Path.is_file()`, which part_description asks about the
-    same library, already read it as no file."""
+    """`Path.is_file()` for a scandir entry, so the search and part_description
+    agree on every entry. `DirEntry.is_file()` absorbs only a missing target,
+    and raised for a symlink loop (ELOOP) or a link through a regular file
+    (ENOTDIR), so one such entry among the parts made every search fail. Any
+    other error (EACCES) is the library unreadable: raised, as
+    part_description raises it, not an entry dropped from every result."""
     try:
         return entry.is_file()
-    except OSError:
+    except OSError as exc:
+        if exc.errno not in _NO_FILE_ERRNOS:
+            raise
         return False
 
 

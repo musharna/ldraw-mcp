@@ -355,12 +355,6 @@ PACKAGE = [
 INSTALLED = {"__init__.py": "bl_info = {}\n", "loadldraw/loadldraw.py": "# loader\n"}
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="setup_cli._addon_root_in_zip matches names with endswith('__init__.py'), so "
-    "a member such as 'x__init__.py' is taken as the package root and its bytes are "
-    "installed as the addon's __init__.py, reported as a successful install",
-)
 def test_only_a_real_init_py_marks_the_addon_package(tmp_path, monkeypatch):
     # Positive control: the release layout installs the package and only it.
     assert _install_addon(tmp_path / "good", monkeypatch, _addon_zip(PACKAGE)) == (

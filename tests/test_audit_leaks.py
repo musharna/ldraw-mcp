@@ -660,14 +660,6 @@ def test_every_addon_download_is_closed_whether_it_reads_or_fails(
         assert not addons.exists()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason=(
-        "setup_cli.install_ldraw_library leaves a half-extracted library when "
-        "extraction fails, and the next run skips it as already present"
-    ),
-)
 def test_a_library_extraction_that_fails_midway_is_not_taken_for_a_library(
     monkeypatch, tmp_path, capsys
 ):
@@ -699,14 +691,6 @@ def test_a_library_extraction_that_fails_midway_is_not_taken_for_a_library(
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason=(
-        "setup_cli.install_importldraw_addon leaves a half-written addon when "
-        "extraction fails, and the next run skips it as already installed"
-    ),
-)
 def test_an_addon_extraction_that_fails_midway_is_not_taken_for_an_addon(
     monkeypatch, tmp_path, capsys
 ):

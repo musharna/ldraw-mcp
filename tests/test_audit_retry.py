@@ -280,11 +280,6 @@ def test_a_forced_library_reinstall_that_fails_to_download_keeps_the_old_library
     assert (lib / "parts" / "3001.dat").read_bytes() == b"0 Brick (2027)  2 x  4\n"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="install_ldraw_library: a run killed mid-extraction leaves parts/, "
-    "and the next run reports the half library as present and skips",
-)
 def test_a_library_install_killed_mid_extraction_is_finished_by_the_next_run(
     monkeypatch, tmp_path, capsys
 ):
@@ -310,11 +305,6 @@ def test_a_library_install_killed_mid_extraction_is_finished_by_the_next_run(
     assert _holds(lib, LIBRARY_TREE) == LIBRARY_TREE
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="install_ldraw_library: an archive refused part-way leaves parts/, "
-    "and the next run returns True ('already present') without fetching",
-)
 def test_a_library_refused_part_way_is_not_reported_present_by_the_next_run(
     monkeypatch, tmp_path, capsys
 ):
@@ -448,11 +438,6 @@ def test_a_forced_addon_reinstall_that_fails_to_download_keeps_the_old_addon(
     assert _tree(addons) == ADDON_TREE
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="install_importldraw_addon: a run killed mid-copy leaves "
-    "io_scene_importldraw/, and the next run reports it installed and skips",
-)
 def test_an_addon_install_killed_mid_copy_is_finished_by_the_next_run(
     monkeypatch, tmp_path, capsys
 ):

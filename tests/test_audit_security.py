@@ -18,6 +18,7 @@ fails the test instead of being counted as the expected failure.
 import email.message
 import io
 import json
+import re
 import stat
 import subprocess
 import sys
@@ -51,21 +52,31 @@ LIBRARY_MEMBERS = {"ldraw/parts/3001.dat": "0 Brick  2 x  4\n"}
 # 3.14 the limit is the C stack instead: under the usual 8 MB stack it raises
 # ("Stack overflow (used N kB) ..."), and under `ulimit -s unlimited` it parses
 # into lists. CI's 3.14 runner parsed it. So whether the input reaches json's
-# limit is asked of this interpreter in this process, not assumed.
+# limit, and what json then says, is asked of this interpreter in this
+# process, not assumed. The probe asserts nothing: it runs at import, where a
+# failed assumption would stop the whole file from being collected.
 NESTED = "[" * 100_000 + "]" * 100_000
-DEPTH_SUFFIX = " while decoding a JSON array from a unicode string"
 
 
-def _nested_raises() -> bool:
+def _nested_error() -> str | None:
+    """json's RecursionError message for NESTED here, or None if it parses."""
     try:
         json.loads(NESTED)
     except RecursionError as exc:
-        assert str(exc).endswith(DEPTH_SUFFIX), str(exc)
-        return True
-    return False
+        return str(exc)
+    return None
 
 
-NESTED_RAISES = _nested_raises()
+NESTED_ERROR = _nested_error()
+NESTED_RAISES = NESTED_ERROR is not None
+
+
+def _digits_as_n(text: str) -> str:
+    """3.14's message carries the stack in use ("used 8144 kB"), which can
+    differ by a few kB between two calls; every other character must match."""
+    return re.sub(r"[0-9]+", "N", text)
+
+
 INSTALLED = "[addon] installed. Enable it in Blender > Preferences > Add-ons if needed."
 
 
@@ -403,11 +414,8 @@ def test_a_deeply_nested_release_body_is_a_logged_failure_not_a_crash(
     assert "".join(rest) == manual
     prefix = "[addon] could not query GitHub release: "
     if NESTED_RAISES:
-        # 3.11-3.13 say "maximum recursion depth exceeded", 3.14 "Stack
-        # overflow (used N kB)", N varying with the stack in use; the suffix
-        # is json's own and the same on all of them.
-        assert reason.startswith(prefix)
-        assert reason.endswith(DEPTH_SUFFIX + "\n")
+        # json's own message, whatever this interpreter words it as.
+        assert _digits_as_n(reason) == _digits_as_n(f"{prefix}{NESTED_ERROR}\n")
     else:
         assert reason == prefix + "'list' object has no attribute 'get'\n"
 

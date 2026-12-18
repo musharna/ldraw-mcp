@@ -339,12 +339,6 @@ def test_an_undecodable_ldconfig_is_refused_as_a_library_error(tmp_path):
     assert "LDConfig.ldr" in str(refused.value)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="LDRAW_LIBRARY_PATH='~/x' is expanded by ldraw-mcp-setup (which "
-    "installs there) but not by the server, which refuses it and says to run "
-    "ldraw-mcp-setup",
-)
 def test_setup_and_server_read_a_tilde_library_path_the_same_way(env, monkeypatch):
     net = _Net(ONLINE)
     # Positive control: an absolute LDRAW_LIBRARY_PATH, installed by setup,

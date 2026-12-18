@@ -147,12 +147,6 @@ except Exception as exc:
 
 
 @posix_only
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="render.py decodes Blender's stdout with the locale codec (text=True, "
-    "strict): a non-ASCII temp path in it fails a finished render with UnicodeDecodeError",
-)
 def test_a_render_whose_output_names_a_non_ascii_path_succeeds_in_any_locale(
     tmp_path,
 ):

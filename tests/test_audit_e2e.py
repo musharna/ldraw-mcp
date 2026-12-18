@@ -732,11 +732,6 @@ def test_render_refuses_a_model_past_the_size_limit_before_blender(blender, tmp_
     assert len(blender.calls()) == 1
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="render.render_ldraw_report passes the model as `--ldr <path>`, so a "
-    "relative path starting with '-' is read by blender_script's argparse as an option",
-)
 def test_a_model_whose_relative_name_starts_with_a_dash_renders(
     blender, tmp_path, monkeypatch
 ):
@@ -748,7 +743,7 @@ def test_a_model_whose_relative_name_starts_with_a_dash_renders(
     assert _image(
         _ok_render(_call("render_ldraw_file", {"path": "car.ldr", **args}))
     ).size == (32, 32)
-    # The defect: Blender's argument parser exits 2, the render "fails".
+    # Was the defect (fixed in #119): Blender's argument parser exited 2.
     result = _call("render_ldraw_file", {"path": "-car.ldr", **args})
     assert not result.is_error, _text(result)
     assert _image(result).size == (32, 32)
@@ -932,11 +927,6 @@ def test_setup_installs_the_addon_into_a_new_blender_version(
     assert (new / "scripts/addons/io_scene_importldraw/__init__.py").is_file()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="ldraw-mcp-setup expands '~' in LDRAW_LIBRARY_PATH but render.ldraw_library_dir "
-    "does not, so the server refuses the library setup just installed there",
-)
 def test_a_library_installed_at_a_tilde_path_is_used_by_the_server(
     monkeypatch, capsys, _clean_env
 ):
@@ -948,7 +938,7 @@ def test_a_library_installed_at_a_tilde_path_is_used_by_the_server(
     assert _setup(monkeypatch, "--skip-addon") == 0
     assert (home / "lib" / "parts" / "3001.dat").is_file()
     assert f"[ldraw] installed at {home / 'lib'}" in capsys.readouterr().out
-    # The defect: the server, given the same environment, refuses it.
+    # Was the defect (fixed in #119): the server refused the same library.
     found = _call("search_parts", {"query": "2 x 4"})
     assert not found.is_error, _text(found)
     assert found.structured_content["total_matches"] == 1

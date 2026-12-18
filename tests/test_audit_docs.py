@@ -1301,11 +1301,6 @@ def test_setup_help_states_the_real_library_default(
     assert "LDRAW_LIBRARY_PATH" in help_text, help_text
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="LDRAW_LIBRARY_PATH='~/lib': ldraw-mcp-setup installs into the "
-    "expanded ~/lib, the server refuses the unexpanded path and says to run setup",
-)
 def test_library_installed_by_setup_at_the_variable_is_the_library_the_tools_use(
     home, monkeypatch
 ):

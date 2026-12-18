@@ -623,13 +623,6 @@ def test_a_real_child_process_report_reaches_the_caller_exactly(missing, noise):
         assert Path(result.png).is_file()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=UnicodeDecodeError,
-    reason="render_ldraw_report runs Blender with text=True (strict locale decode), "
-    "so one non-UTF-8 byte in Blender's output discards a finished render with "
-    "UnicodeDecodeError",
-)
 def test_one_byte_blender_cannot_decode_does_not_discard_a_finished_render(tmp_path):
     model = tmp_path / "m.ldr"
     model.write_text(_line(4, "3001.dat") + "\n")

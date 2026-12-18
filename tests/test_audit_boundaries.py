@@ -240,7 +240,7 @@ def test_every_azimuth_check_render_request_accepts_is_one_blender_can_read(
 
     # positive control: float and int azimuths are rendered once each
     cmd = command_for([0.5, 90])
-    assert _azimuth_arg(cmd) == "0.5,90"
+    assert _azimuth_arg(cmd) == "0.5,90.0"
     assert _views_blender_script_renders(monkeypatch, tmp_path, cmd) == 2
 
     # Either fix is right: refuse a Fraction up front, or send it as a float.
@@ -691,12 +691,6 @@ def _setup(monkeypatch, *argv):
     return 0
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=Bug,
-    reason="ldraw-mcp-setup expands ~ in LDRAW_LIBRARY_PATH and installs there, but "
-    "render.ldraw_library_dir does not, so the server refuses the library it installed",
-)
 def test_a_library_path_with_a_tilde_is_the_same_folder_for_setup_and_server(
     monkeypatch, tmp_path
 ):

@@ -16,7 +16,8 @@ Environment variables:
                       naming it
   LDRAW_MCP_DISABLE   set to "1" to turn rendering off: is_available() is
                       False and render_ldraw() refuses
-  LDRAW_LIBRARY_PATH   path to the LDraw parts library; set to a folder
+  LDRAW_LIBRARY_PATH   path to the LDraw parts library, a leading ~ expanded
+                      as ldraw-mcp-setup expands it; set to a folder
                       without parts/, or one that cannot be looked up, every
                       lookup raises LDrawRenderError
 """
@@ -26,6 +27,7 @@ import math
 import numbers
 import os
 import shutil
+import stat
 import subprocess
 import tempfile
 from collections.abc import Iterable, Sequence, Sized
@@ -231,20 +233,40 @@ def check_render_request(
         )
 
 
-def _override_answers(path: Path, check, variable: str, value: str) -> bool:
-    """`check(path)` for an override, or a refusal naming `variable`.
+def _look_up(var: str, env: str, path: Path) -> os.stat_result | None:
+    """os.stat of the path an override names; None when nothing is there.
 
-    On Python 3.11-3.13 `Path.exists`/`Path.is_dir` answer False only for
-    ENOENT, ENOTDIR, EBADF and ELOOP and raise every other OSError: a name past
-    NAME_MAX, a folder without search permission. Leaked, that OSError named
-    neither the variable nor what to do, unlike the refusal the same override
-    gets on 3.14, where pathlib answers False.
+    The contract of both overrides, the same on every supported Python, is
+    decided here and in the two lookups below, and nowhere else:
+
+      unset or ""           the default search (PATH, ~/.local/bin/blender;
+                            ~/.ldraw, /usr/share/ldraw)
+      stat() succeeds       used: LDRAW_MCP_BLENDER as given; for
+                            LDRAW_LIBRARY_PATH (a leading ~ expanded), only
+                            when parts/ under it is a directory
+      ENOENT or ENOTDIR     "<VAR> is set to '<v>', which does not exist; ..."
+                            (library: "which has no parts/ folder; ...")
+      any other OSError     "<VAR> is set to '<v>', which cannot be looked up
+                            (<strerror>); point it at a path this user can
+                            read, or unset it"
+      ~user, no such user   (library only) "... which cannot be looked up
+                            (its ~ names no home folder); ..."
+
+    A test of the three filesystem rows injects its fault at os.stat, the one
+    call each of them reaches, not at pathlib.
+
+    os.stat, not Path.exists()/is_dir(): those answer False for ENOENT,
+    ENOTDIR, EBADF and ELOOP and raise the rest on Python 3.11-3.13, and
+    answer False for every OSError on 3.14, so the same override was refused
+    with "cannot be looked up" on one Python and "does not exist" on another.
     """
     try:
-        return check(path)
+        return os.stat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return None
     except OSError as exc:
         raise LDrawRenderError(
-            f"{variable} is set to {value!r}, which cannot be looked up "
+            f"{var} is set to {env!r}, which cannot be looked up "
             f"({exc.strerror or exc}); point it at a path this user can read, "
             "or unset it"
         ) from exc
@@ -260,10 +282,10 @@ def find_blender() -> str | None:
     """
     env = os.environ.get("LDRAW_MCP_BLENDER")
     if env:
-        if not _override_answers(Path(env), Path.exists, "LDRAW_MCP_BLENDER", env):
+        advice = "point it at the blender binary, or unset it to search PATH"
+        if _look_up("LDRAW_MCP_BLENDER", env, Path(env)) is None:
             raise LDrawRenderError(
-                f"LDRAW_MCP_BLENDER is set to {env!r}, which does not exist; "
-                "point it at the blender binary, or unset it to search PATH"
+                f"LDRAW_MCP_BLENDER is set to {env!r}, which does not exist; {advice}"
             )
         return env
     found = shutil.which("blender")
@@ -283,14 +305,28 @@ def ldraw_library_dir() -> Path | None:
     """
     env = os.environ.get("LDRAW_LIBRARY_PATH")
     if env:
-        parts = Path(env) / "parts"
-        if not _override_answers(parts, Path.is_dir, "LDRAW_LIBRARY_PATH", env):
+        advice = (
+            "run `ldraw-mcp-setup` to install the library there, or point it "
+            "at an LDraw library"
+        )
+        try:
+            # `~` is expanded because ldraw-mcp-setup expands this same value
+            # and installs there; read literally, `~/lib` named a folder the
+            # setup never wrote to.
+            folder = Path(env).expanduser()
+        except RuntimeError as exc:
+            # `~name` for no such user, or `~` with no home folder to give.
+            raise LDrawRenderError(
+                f"LDRAW_LIBRARY_PATH is set to {env!r}, which cannot be looked up "
+                f"(its ~ names no home folder); {advice}"
+            ) from exc
+        parts = _look_up("LDRAW_LIBRARY_PATH", env, folder / "parts")
+        if parts is None or not stat.S_ISDIR(parts.st_mode):
             raise LDrawRenderError(
                 f"LDRAW_LIBRARY_PATH is set to {env!r}, which has no parts/ folder; "
-                "run `ldraw-mcp-setup` to install the library there, or point it "
-                "at an LDraw library"
+                f"{advice}"
             )
-        return Path(env)
+        return folder
     for c in (Path.home() / ".ldraw", Path("/usr/share/ldraw")):
         if (c / "parts").is_dir():
             return c
@@ -366,21 +402,36 @@ def render_ldraw_report(
             "-P",
             str(BLENDER_SCRIPT),
             "--",
+            # Absolute, so a relative name starting with `-` is not read as an
+            # option by the script's argparse. absolute(), not abspath(): it
+            # keeps `..`, which the OS resolves through symlinks.
             "--ldr",
-            str(ldr_path),
+            str(Path(ldr_path).absolute()),
             "--out",
             prefix,
-            "--azimuths=" + ",".join(str(a) for a in azimuths),
+            # float() first: the script parses each azimuth with float(), and
+            # str() of an accepted Fraction is `1/3`, which float() refuses.
+            # check_render_request has already shown float() of each is finite.
+            "--azimuths=" + ",".join(str(float(a)) for a in azimuths),
             "--samples",
             str(samples),
             "--resolution",
             str(resolution),
             "--ldraw-dir",
-            str(library),
+            str(Path(library).absolute()),
         ]
         try:
+            # errors="replace": the output is read for the report line (JSON,
+            # ASCII) and a tail for the error message. One byte that is not in
+            # the locale's encoding raised UnicodeDecodeError here and threw
+            # away a render that had finished.
             proc = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=timeout, check=False
+                cmd,
+                capture_output=True,
+                text=True,
+                errors="replace",
+                timeout=timeout,
+                check=False,
             )
         except subprocess.TimeoutExpired:
             raise LDrawRenderError(f"blender render timed out after {timeout}s")

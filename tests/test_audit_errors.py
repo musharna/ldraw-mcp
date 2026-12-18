@@ -493,12 +493,6 @@ def _stand_in(monkeypatch, tmp_path, *, exit_code, stderr):
 
 
 @utf8_locale
-@pytest.mark.xfail(
-    strict=True,
-    raises=UnicodeDecodeError,
-    reason="render.render_ldraw_report: one non-UTF-8 byte on Blender's stderr "
-    "discards a finished render with a bare UnicodeDecodeError",
-)
 def test_a_finished_render_survives_a_non_utf8_byte_in_blenders_output(
     monkeypatch, tmp_path
 ):
@@ -520,12 +514,6 @@ def test_a_finished_render_survives_a_non_utf8_byte_in_blenders_output(
 
 
 @utf8_locale
-@pytest.mark.xfail(
-    strict=True,
-    raises=UnicodeDecodeError,
-    reason="render.render_ldraw_report: a failed render whose output holds a "
-    "non-UTF-8 byte loses its exit code and output to a bare UnicodeDecodeError",
-)
 def test_a_failed_render_with_a_non_utf8_byte_still_names_blender_and_its_exit(
     monkeypatch, tmp_path
 ):

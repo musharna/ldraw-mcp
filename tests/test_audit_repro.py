@@ -600,13 +600,6 @@ sys.stdout.write(json.dumps(out))
 """
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="render.render_ldraw_report decodes Blender's output with "
-    "subprocess.run(text=True), i.e. in the server's locale, so a non-ASCII "
-    "line from the importer crashes the render under an ASCII locale only",
-)
 def test_a_render_reports_the_same_result_under_every_locale(tmp_path):
     model = tmp_path / "m.ldr"
     model.write_text(BRICK + _line(4, "café.dat"), encoding="utf-8")

@@ -105,6 +105,34 @@
   denied); point it at a path this user can read, or unset it`, as Python 3.14
   already refused it naming the variable. Overrides that exist, or name
   nothing, are treated as before.
+- **That refusal is the same on every Python, and covers a symlink loop.**
+  On Python 3.14 (whose `Path.exists`/`is_dir` answer False for every
+  error), and on every Python for a symlink loop, such an override was
+  refused as "does not exist" / "has no parts/ folder", naming the wrong
+  problem. The lookup now asks the filesystem directly, so a name past the
+  filesystem's limit, a folder it may not enter and a symlink loop all get
+  `... which cannot be looked up (<reason>); point it at a path this user
+  can read, or unset it` on 3.11-3.14. A path that is not there, or runs
+  through a file, is still "does not exist" / "has no parts/ folder".
+- **`LDRAW_LIBRARY_PATH=~/lib` finds the library `ldraw-mcp-setup`
+  installed there.** The setup command expands a leading `~` in this
+  variable and installs into `$HOME/lib`, but the tools read it literally
+  and refused with "has no parts/ folder; run `ldraw-mcp-setup` to install
+  the library there". The tools now expand `~` the same way. A `~name` for
+  no such user is refused with `... which cannot be looked up (its ~ names
+  no home folder)`. `LDRAW_MCP_BLENDER` is still read literally.
+- **`render_ldraw_file` renders a model whose relative path starts with
+  `-`.** The render script's argument parser read `-model.ldr` as an option
+  and Blender exited 2. The model and library are now passed to Blender as
+  absolute paths.
+- **A render is no longer lost to one undecodable byte in Blender's log.**
+  Output Blender printed outside the locale's encoding raised
+  `UnicodeDecodeError` after the views had rendered. Such bytes now read as
+  the replacement character U+FFFD (`�`) in an error's log tail.
+- **Called from Python, `render_ldraw` accepts every azimuth its check
+  accepts.** A `fractions.Fraction` azimuth passed the check, then reached
+  Blender as `1/3`, which the render script could not parse, and the render
+  failed. Each azimuth is now sent as a float.
 - **`check_renderer` reports an override the filesystem rejects on its own
   line.** On Python 3.11-3.13 an `LDRAW_MCP_BLENDER` or `LDRAW_LIBRARY_PATH`
   that the filesystem cannot look at (a name longer than it allows, a folder

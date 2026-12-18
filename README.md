@@ -102,7 +102,7 @@ library (`ldraw-mcp-setup`).
 | -------------------- | --------------------------------------------------------------------------------------- |
 | `LDRAW_MCP_BLENDER`  | Path to the blender binary (overrides `PATH` lookup; a path that does not exist is refused, not skipped) |
 | `LDRAW_MCP_DISABLE`  | Set to `1` to turn rendering off: `check_renderer` reports unavailable, renders refuse  |
-| `LDRAW_LIBRARY_PATH` | Path to the LDraw parts library (community convention; a folder without `parts/` is refused, not skipped) |
+| `LDRAW_LIBRARY_PATH` | Path to the LDraw parts library (community convention; a leading `~` is your home folder, as for `ldraw-mcp-setup`; a folder without `parts/` is refused, not skipped) |
 
 ### Manual setup
 
@@ -122,8 +122,8 @@ If `ldraw-mcp-setup` can't detect things automatically:
 - **`check_renderer` says NOT FOUND:** run `ldraw-mcp-setup`, or set the
   relevant env var above.
 - **"LDRAW_MCP_BLENDER is set to ..." / "LDRAW_LIBRARY_PATH is set to ...":**
-  the variable names a Blender that does not exist or a folder with no
-  `parts/`. Fix it, or unset it to use the default search. A wrong value is
+  the variable names a Blender that does not exist, a folder with no
+  `parts/`, or a path the filesystem cannot look up. Fix it, or unset it to use the default search. A wrong value is
   refused rather than passed over, so the tools never run a different Blender
   or read a different library than the one you named.
 - **No GPU / WSL2 / containers:** rendering uses **Cycles on CPU**, which

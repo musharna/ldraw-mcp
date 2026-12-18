@@ -282,7 +282,7 @@ out = args[args.index("--out") + 1]
 shutil.copyfile({view!r}, out + "_0.png")
 print("Fra:1 rendering view 1", flush=True)
 print({report!r}, flush=True)
-if "--azimuths=0" not in args:
+if len([a for a in args if a.startswith("--azimuths=")][0].split(",")) > 1:
     os.kill(os.getpid(), signal.SIGKILL)
 shutil.copyfile({view!r}, out + "_1.png")
 """

@@ -533,6 +533,7 @@ def test_render_builds_the_exact_blender_command_and_stitches_the_views(spy, tmp
     assert kwargs == {
         "capture_output": True,
         "text": True,
+        "errors": "replace",
         "timeout": 600,
         "check": False,
     }

@@ -379,8 +379,11 @@ def test_a_deeply_nested_release_body_is_a_logged_failure_not_a_crash(
 ):
     """The release API's JSON is untrusted: one nested 100k deep ends the
     addon step with the manual instructions, not a traceback, whether json
-    refuses it (RecursionError) or parses it into lists (an AttributeError
-    from `release.get`). Both are caught; see NESTED for which one runs."""
+    refuses it (RecursionError) or parses it into lists (a release that is
+    not an object, which has no asset). See NESTED for which one runs here;
+    the shallow body parses into lists on every interpreter and stack size,
+    so the lists outcome is checked on every host, not only where NESTED
+    parses (CI's 3.14 runner, under `ulimit -s unlimited`)."""
     addons = [tmp_path / "addons"]
     manual = (
         "[addon] manual step: download the addon zip from "
@@ -407,17 +410,26 @@ def test_a_deeply_nested_release_body_is_a_logged_failure_not_a_crash(
     ).read_text() == "# addon\n"
     capsys.readouterr()
 
-    serve(NESTED.encode())
-    assert setup_cli.install_importldraw_addon(addons, force=True) is False
-    first, reason, *rest = capsys.readouterr().out.splitlines(keepends=True)
-    assert first == f"[addon] querying {API} ...\n"
-    assert "".join(rest) == manual
-    prefix = "[addon] could not query GitHub release: "
+    no_asset = "[addon] no downloadable zip asset found in the latest release\n"
+
+    def refusal(body):
+        serve(body.encode())
+        assert setup_cli.install_importldraw_addon(addons, force=True) is False
+        first, reason, *rest = capsys.readouterr().out.splitlines(keepends=True)
+        assert first == f"[addon] querying {API} ...\n"
+        assert "".join(rest) == manual
+        return reason
+
+    # Lists json parses on every host: not a release, so no asset.
+    assert refusal("[" * 50 + "]" * 50) == no_asset
+
+    reason = refusal(NESTED)
     if NESTED_RAISES:
         # json's own message, whatever this interpreter words it as.
+        prefix = "[addon] could not query GitHub release: "
         assert _digits_as_n(reason) == _digits_as_n(f"{prefix}{NESTED_ERROR}\n")
     else:
-        assert reason == prefix + "'list' object has no attribute 'get'\n"
+        assert reason == no_asset
 
 
 class _Net:

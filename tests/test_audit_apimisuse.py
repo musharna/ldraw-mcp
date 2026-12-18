@@ -431,12 +431,6 @@ def test_addon_folders_given_as_an_iterator_are_installed_into_or_refused(
 # ---------------------------------------------------------------- setup, then serve
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="ldraw-mcp-setup expands ~ in LDRAW_LIBRARY_PATH and installs there; "
-    "render.ldraw_library_dir does not, refuses it, and says to run setup",
-)
 def test_a_library_path_with_a_tilde_names_the_same_folder_to_setup_and_server(
     monkeypatch, tmp_path, capsys
 ):

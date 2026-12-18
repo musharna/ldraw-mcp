@@ -176,6 +176,7 @@ def test_a_call_that_sets_nothing_renders_with_the_defaults(blender, tmp_path):
     assert kwargs == {
         "capture_output": True,
         "text": True,
+        "errors": "replace",
         "timeout": 600,
         "check": False,
     }

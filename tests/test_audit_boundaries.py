@@ -691,12 +691,6 @@ def _setup(monkeypatch, *argv):
     return 0
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=Bug,
-    reason="ldraw-mcp-setup expands ~ in LDRAW_LIBRARY_PATH and installs there, but "
-    "render.ldraw_library_dir does not, so the server refuses the library it installed",
-)
 def test_a_library_path_with_a_tilde_is_the_same_folder_for_setup_and_server(
     monkeypatch, tmp_path
 ):

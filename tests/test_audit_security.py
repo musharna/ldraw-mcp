@@ -147,15 +147,6 @@ def _render(model, out):
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=ldraw_render.LDrawRenderError,
-    reason=(
-        "render.py passes the model as `--ldr <path>`; a relative path starting "
-        "with '-' is read by blender_script's argparse as an option, so Blender "
-        "exits 2 and the render fails"
-    ),
-)
 def test_a_model_path_starting_with_a_dash_reaches_blender_script_intact(
     stand_in, tmp_path, monkeypatch
 ):
@@ -167,7 +158,9 @@ def test_a_model_path_starting_with_a_dash_reaches_blender_script_intact(
     (dashed_dir / "--out=x.ldr").write_text(BRICK)
 
     # Positive controls: a plain relative path, and an absolute one whose
-    # components start with dashes and hold an `=`, are read back exactly.
+    # components start with dashes and hold an `=`, reach the script as the
+    # same file. Compared as files from the working folder, not as strings:
+    # render.py names the model absolutely (#119), which is the same file.
     for model in ("brick.ldr", str(dashed_dir / "--out=x.ldr")):
         try:
             result = _render(model, tmp_path / "out.png")
@@ -175,13 +168,19 @@ def test_a_model_path_starting_with_a_dash_reaches_blender_script_intact(
             pytest.fail(f"positive control {model!r} raised {exc!r}")
         _control(result.missing_files == (), f"{model!r}: {result}")
         recorded = json.loads(stand_in.read_text())
-        _control(recorded == {"ldr": model, "text": BRICK}, f"{recorded}")
+        _control(
+            tmp_path / recorded["ldr"] == tmp_path / model
+            and recorded["text"] == BRICK,
+            f"{recorded}",
+        )
         stand_in.unlink()
 
     # The bug: `--ldr -brick.ldr` is "expected one argument", exit 2.
     result = _render("-brick.ldr", tmp_path / "out.png")
     assert result == ldraw_render.RenderResult(str(tmp_path / "out.png"), ())
-    assert json.loads(stand_in.read_text()) == {"ldr": "-brick.ldr", "text": BRICK}
+    recorded = json.loads(stand_in.read_text())
+    assert tmp_path / recorded["ldr"] == tmp_path / "-brick.ldr"
+    assert recorded["text"] == BRICK
 
 
 def test_shell_metacharacters_in_a_model_path_reach_blender_verbatim(

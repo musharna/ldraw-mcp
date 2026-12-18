@@ -87,6 +87,7 @@ def test_a_call_that_sets_nothing_renders_with_the_defaults(monkeypatch, tmp_pat
     assert kwargs == {
         "capture_output": True,
         "text": True,
+        "errors": "replace",
         "timeout": 600,
         "check": False,
     }
@@ -140,6 +141,7 @@ def test_every_argument_off_its_default_reaches_blender_unchanged(
     assert kwargs == {
         "capture_output": True,
         "text": True,
+        "errors": "replace",
         "timeout": 42,
         "check": False,
     }

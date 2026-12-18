@@ -406,11 +406,6 @@ def test_setup_reads_the_library_variable_at_each_run_not_at_import(
     assert seen == [tmp_path / "first", tmp_path / "second", home / ".ldraw"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="LDRAW_LIBRARY_PATH='~/ldraw': ldraw-mcp-setup expands the ~ and "
-    "installs into $HOME/ldraw, the server does not and refuses that library",
-)
 def test_a_library_path_with_a_tilde_names_the_same_folder_for_setup_and_server(
     tmp_path, monkeypatch
 ):

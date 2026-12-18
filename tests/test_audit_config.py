@@ -440,12 +440,6 @@ def test_the_registry_manifest_declares_every_variable_the_package_reads():
 # --- bugs: a value the user would expect to work ------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=render.LDrawRenderError,
-    reason="LDRAW_LIBRARY_PATH='~/lib' is expanded by ldraw-mcp-setup (installs "
-    "into $HOME/lib) but not by render.ldraw_library_dir, which refuses it",
-)
 def test_a_library_variable_with_a_tilde_names_the_same_folder_to_setup_and_server(
     world, monkeypatch
 ):

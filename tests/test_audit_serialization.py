@@ -451,6 +451,7 @@ def blender_in_process(monkeypatch, tmp_path, library):
         assert kwargs == {
             "capture_output": True,
             "text": True,
+            "errors": "replace",
             "timeout": 600,
             "check": False,
         }
@@ -553,25 +554,20 @@ def test_a_fraction_azimuth_is_rendered_or_refused_before_blender(
     assert args.azimuths == [float(Fraction(1, 3))]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=render.LDrawRenderError,
-    reason="render.py:347 passes the model as `--ldr <path>`; a relative path "
-    "starting with '-' is read by blender_script's argparse as an option, so the "
-    "script exits 2 and the model is never imported",
-)
 def test_a_model_path_that_starts_with_a_dash_reaches_the_importer(
     blender_in_process, tmp_path, monkeypatch
 ):
     monkeypatch.chdir(tmp_path)
     # Positive control: the same file under a name without the dash renders.
+    # render.py names the model to Blender absolutely (#119), so a relative
+    # name that starts with '-' cannot be read as an option.
     _model(tmp_path, "plain.ldr")
     render.render_ldraw_report("plain.ldr", str(tmp_path / "a.png"), resolution=32)
-    assert blender_in_process.seen["imported"] == ["plain.ldr"]
+    assert blender_in_process.seen["imported"] == [str(Path.cwd() / "plain.ldr")]
 
     _model(tmp_path, "-dash.ldr")
     render.render_ldraw_report("-dash.ldr", str(tmp_path / "b.png"), resolution=32)
-    assert blender_in_process.seen["imported"] == ["-dash.ldr"]
+    assert blender_in_process.seen["imported"] == [str(Path.cwd() / "-dash.ldr")]
 
 
 ODD_NAMES = [
@@ -725,13 +721,6 @@ sys.stdout.buffer.flush()
 """
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="render.py:360 reads Blender's output with subprocess.run(text=True), "
-    "decoded strictly in the host's locale codec; on a non-UTF-8 host a "
-    "non-ASCII name in the importer's 'Missing file' log line fails the whole "
-    "render with UnicodeDecodeError",
-)
 def test_blenders_output_is_read_whatever_the_host_locale(tmp_path):
     missing = "brique_é.dat"
     report = render.REPORT_PREFIX + json.dumps({"missing": [missing], "refused": []})

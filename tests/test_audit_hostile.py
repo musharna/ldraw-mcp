@@ -205,12 +205,6 @@ def _complete_zip():
     return buf.getvalue()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="render.ldraw_library_dir does not expand ~ in LDRAW_LIBRARY_PATH while "
-    "ldraw-mcp-setup does, so the server refuses the library setup just installed "
-    "and tells the caller to run setup again",
-)
 def test_a_tilde_library_path_names_the_folder_setup_installed(tmp_path, monkeypatch):
     """`LDRAW_LIBRARY_PATH=~/lego/ldraw` in an MCP client's config is passed
     without a shell, so the `~` arrives as typed. `ldraw-mcp-setup` takes the

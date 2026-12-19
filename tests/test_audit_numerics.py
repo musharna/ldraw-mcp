@@ -229,12 +229,6 @@ def test_a_fraction_azimuth_is_refused_or_reaches_the_render_script_as_its_value
     ],
     ids=["int32", "int16"],
 )
-@pytest.mark.xfail(
-    strict=True,
-    reason="check_render_request multiplies resolution^2 x samples in the "
-    "caller's integer type, so numpy int32/int16 values it accepts as "
-    "integers wrap to 0 and an over-budget render starts Blender",
-)
 def test_a_fixed_width_integer_request_over_the_budget_is_refused_before_blender(
     stage, dtype, resolution, samples, work
 ):

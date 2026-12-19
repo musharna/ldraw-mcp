@@ -115,6 +115,8 @@ def test_an_override_that_names_nothing_is_reported_on_its_line(monkeypatch, tmp
     blender = tmp_path / "opt" / "blender"
     blender.parent.mkdir()
     blender.write_text("")
+    # Executable: is_available() asks that of the Blender it finds.
+    blender.chmod(0o755)
     monkeypatch.setenv("LDRAW_MCP_BLENDER", str(blender))
     monkeypatch.setenv("LDRAW_LIBRARY_PATH", str(tmp_path / "gone"))
     library_gone = (

@@ -488,12 +488,6 @@ def test_setup_with_an_explicit_folder_needs_no_home(
     assert capsys.readouterr().out == SETUP_COMPLETE
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="with no home folder, render.ldraw_library_dir raises RuntimeError from "
-    "Path.home(); check_renderer and the query tools mask it as 'Error executing tool'",
-)
 def test_check_renderer_reports_without_a_home_folder(world, monkeypatch):
     blender = _stand_in(world["path_bin"])
     monkeypatch.setenv("LDRAW_MCP_BLENDER", str(blender))
@@ -578,12 +572,6 @@ def test_an_override_the_filesystem_rejects_is_reported_on_its_line(
     assert got[2] == "available: False"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="LDRAW_MCP_BLENDER naming a directory or a non-executable file is "
-    "reported 'available: True' by check_renderer; every render then fails",
-)
 @pytest.mark.parametrize("kind", ["directory", "not-executable"])
 def test_check_renderer_does_not_call_an_unrunnable_blender_available(
     world, monkeypatch, tmp_path, kind

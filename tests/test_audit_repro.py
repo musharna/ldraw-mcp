@@ -272,12 +272,6 @@ def _bom_both_orders(monkeypatch, model: Path) -> tuple[dict, dict]:
     return answers[0], answers[1]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="bom._Model._listing keeps whichever of two case-variant sibling "
-    "files the directory lists first, so the parts list follows readdir order",
-)
 def test_a_sibling_model_is_found_the_same_whatever_order_its_folder_lists_in(
     tmp_path, monkeypatch
 ):

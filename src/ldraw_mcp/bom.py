@@ -265,6 +265,38 @@ def _read_model(path: Path) -> str:
         raise LDrawModelError(f"{path} is not UTF-8 text: {exc}") from exc
 
 
+def _folder_listing(folder: Path) -> dict[str, Path]:
+    """{lower-case name: entry} for one folder, the case-insensitive lookup
+    ImportLDraw falls back to when a name is not there as written.
+
+    A name is keyed on its bytes read as UTF-8, the encoding of the model text
+    it is matched against, not as the locale decoded it: under an ASCII
+    locale `łódź.ldr` was listed as surrogate escapes and never matched.
+
+    Where names differ only in case (`Sub.ldr` beside `sub.ldr`), the one
+    already in lower case wins, as the importer finds it first; else the
+    lowest name, so the choice never follows the order the folder lists in."""
+    listing: dict[str, Path] = {}
+    if folder.is_dir():
+        named = [
+            (os.fsencode(child.name).decode("utf-8", "surrogateescape"), child)
+            for child in folder.iterdir()
+        ]
+        named.sort(key=lambda entry: (entry[0] != entry[0].lower(), entry[0]))
+        for name, child in named:
+            listing.setdefault(name.lower(), child)
+    return listing
+
+
+def _cached_listing(
+    cache: dict[Path, dict[str, Path]], folder: Path
+) -> dict[str, Path]:
+    listing = cache.get(folder)
+    if listing is None:
+        listing = cache[folder] = _folder_listing(folder)
+    return listing
+
+
 class _Model:
     """Sections of one model plus, for a model on disk, its sibling files."""
 
@@ -281,18 +313,10 @@ class _Model:
         self._listings: dict[Path, dict[str, Path]] = {}
 
     def _listing(self, folder: Path) -> dict[str, Path]:
-        """{lower-case name: entry} for a folder of the model's tree, listed
-        once per model; where two names differ only in case, the first listed
-        wins. A model of N distinct sibling names listed the folder N times,
-        so its cost grew with names x folder size."""
-        listing = self._listings.get(folder)
-        if listing is None:
-            listing = {}
-            if folder.is_dir():
-                for child in folder.iterdir():
-                    listing.setdefault(child.name.lower(), child)
-            self._listings[folder] = listing
-        return listing
+        """_folder_listing(folder), listed once per model. A model of N
+        distinct sibling names listed the folder N times, so its cost grew
+        with names x folder size."""
+        return _cached_listing(self._listings, folder)
 
     def _sibling(self, name: str) -> str | None:
         """Section key for a sibling model file named `name`, loading it once.
@@ -470,9 +494,19 @@ _PART_FOLDERS = ("parts", "p")
 
 def part_description(library: Path, name: str) -> str | None:
     """Description of `parts/<name>`, else of `p/<name>`, or None when the
-    library has neither."""
+    library has neither. Names match in any case, as the importer finds them:
+    `3001.dat` is `parts/3001.DAT` in a library made on Windows."""
+    return _part_description(library, name, {})
+
+
+def _part_description(
+    library: Path, name: str, listings: dict[Path, dict[str, Path]]
+) -> str | None:
+    """part_description, with the folder listings a case-insensitive lookup
+    makes kept in `listings` for the next part of the same parts list."""
     rel = normalise_name(name)
-    if any(seg in ("", ".", "..") for seg in rel.split("/")):
+    segments = rel.split("/")
+    if any(seg in ("", ".", "..") for seg in segments):
         return None
     for folder in _PART_FOLDERS:
         candidate = library / folder / rel
@@ -486,6 +520,17 @@ def part_description(library: Path, name: str) -> str | None:
             if exc.errno != errno.ENAMETOOLONG:
                 raise
             return None
+        if not found:
+            # Not there in lower case: the name in the case the library
+            # stores it, segment by segment.
+            candidate = library / folder
+            for segment in segments:
+                match = _cached_listing(listings, candidate).get(segment)
+                if match is None:
+                    break
+                candidate = match
+            else:
+                found = candidate.is_file()
         if found:
             return _header_description(candidate)
     return None
@@ -520,13 +565,22 @@ def bill_of_materials(
     if path is not None:
         model = _Model(_read_model(path), path.name, path.parent)
     else:
-        model = _Model(text or "", "inline.ldr", None)
+        # The text of a file as a client read it, which may have kept the
+        # file's byte order mark: dropped as the utf-8-sig read of the same
+        # file by path drops it, or the first line's `1` reads as `\ufeff1`.
+        model = _Model((text or "").removeprefix("\ufeff"), "inline.ldr", None)
     counts = model.count()
 
     colours = load_colours(library) if library is not None else None
+    # A description belongs to the part, not to the (part, colour) row: one
+    # lookup per part, however many colours it comes in.
+    descriptions: dict[str, str | None] = {}
+    listings: dict[Path, dict[str, Path]] = {}
     rows = []
     for (part, code), qty in sorted(counts.items()):
-        description = part_description(library, part) if library is not None else None
+        if library is not None and part not in descriptions:
+            descriptions[part] = _part_description(library, part, listings)
+        description = descriptions.get(part)
         rows.append(
             {
                 "part": part,

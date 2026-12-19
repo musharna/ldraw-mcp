@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **The MCP registry manifest declares `LDRAW_MCP_DISABLE`.** `server.json`
+  listed `LDRAW_MCP_BLENDER` and `LDRAW_LIBRARY_PATH` but not the switch that
+  turns rendering off, so a client configured from the registry entry had no
+  way to discover it. It is now declared, optional, beside the other two.
 - **The render tools follow a library that lies inside the model's folder.**
   A model in your home folder with the library at `~/.ldraw` had every part
   the importer found in the library checked as if it were a file beside the

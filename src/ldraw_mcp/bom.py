@@ -30,6 +30,7 @@ import numbers
 import os
 import re
 import stat
+import sys
 from collections import Counter
 from dataclasses import dataclass
 from functools import lru_cache
@@ -642,6 +643,17 @@ def _part_index(parts_dir: Path) -> list[tuple[str, str]]:
     return sorted(entries)
 
 
+def shown_int(value: int) -> str:
+    """An integer as a refusal shows it. str() of one past the interpreter's
+    int-to-str limit (4300 digits by default) raises ValueError itself, and
+    that error, naming neither the argument nor its bound, reached the caller
+    in place of the refusal."""
+    try:
+        return str(value)
+    except ValueError:
+        return f"(an integer of over {sys.get_int_max_str_digits()} digits)"
+
+
 def search_parts(query: str, library: Path | None, limit: int = 50) -> dict:
     """Parts whose header description (or file name) contains the query."""
     needle = " ".join(query.lower().split())
@@ -656,7 +668,7 @@ def search_parts(query: str, library: Path | None, limit: int = 50) -> dict:
         raise ValueError(f"limit must be an integer, got {limit!r}")
     if not 1 <= limit <= MAX_SEARCH_RESULTS:
         raise ValueError(
-            f"limit must be between 1 and {MAX_SEARCH_RESULTS}, got {limit}"
+            f"limit must be between 1 and {MAX_SEARCH_RESULTS}, got {shown_int(limit)}"
         )
     parts_dir = _require_library(library) / "parts"
     index = _part_index(parts_dir)

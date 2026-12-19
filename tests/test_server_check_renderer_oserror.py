@@ -55,6 +55,8 @@ def test_an_override_the_filesystem_rejects_is_reported_on_its_line(
     blender = tmp_path / "opt" / "blender"
     blender.parent.mkdir()
     blender.write_text("")
+    # Executable: is_available() asks that of the Blender it finds.
+    blender.chmod(0o755)
     library = tmp_path / "lib"
     (library / "parts").mkdir(parents=True)
 

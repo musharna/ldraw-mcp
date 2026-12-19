@@ -287,7 +287,9 @@ def test_a_lookup_answers_or_refuses_by_name_for_any_value(value, var):
         if value == "":
             assert found is None or "/usr/share/ldraw" in str(found)
         elif var == "LDRAW_MCP_BLENDER":
-            assert found == value and Path(value).exists()
+            # As given, but a leading ~ expanded as the library's is.
+            given = str(Path(value).expanduser()) if value.startswith("~") else value
+            assert found == given and Path(found).exists()
         else:
             assert found == Path(value).expanduser()
             assert (found / "parts").is_dir()

@@ -368,12 +368,6 @@ def test_a_library_path_with_a_tilde_is_the_folder_setup_installed_into(
     assert found == home / "lib"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=ContractDefect,
-    reason="render.find_blender does not expand ~ in LDRAW_MCP_BLENDER, so an "
-    "MCP client env of ~/blender/blender is refused as not existing",
-)
 def test_a_blender_path_with_a_tilde_names_the_blender_in_home(home, monkeypatch):
     blender = _blender(home / "blender" / "blender")
     # Positive control: spelled absolutely, the override is used as given.
@@ -464,12 +458,6 @@ def test_check_renderer_says_why_when_the_disable_switch_is_set(
     defect("LDRAW_MCP_DISABLE" in report, report)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=ContractDefect,
-    reason="check_renderer reports available: True for an LDRAW_MCP_BLENDER "
-    "that cannot be executed; every render then fails",
-)
 def test_check_renderer_does_not_call_an_unexecutable_blender_available(
     home, monkeypatch, tmp_path
 ):

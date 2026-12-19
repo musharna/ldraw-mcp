@@ -365,6 +365,7 @@ def test_a_line_the_stream_cannot_encode_is_escaped_not_raised(
     monkeypatch.setattr(sys, "stdout", out)
     lib = tmp_path / "lib"
     (lib / "parts").mkdir(parents=True)
+    (lib / "LDConfig.ldr").write_text("0 LDraw.org Configuration File\n")
     assert setup_cli.install_ldraw_library(lib) is True
     assert out.text() == f"[ldraw] library already present at {lib} {dash} skipping\n"
 

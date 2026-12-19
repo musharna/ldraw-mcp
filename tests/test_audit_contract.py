@@ -659,12 +659,6 @@ def test_the_addon_is_installed_into_each_blender_that_lacks_it(
     assert installed.read_text() == "bl_info = {}\n"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=ContractDefect,
-    reason="a library with parts/ but no LDConfig.ldr is refused with 'run "
-    "ldraw-mcp-setup', and ldraw-mcp-setup skips it as already present",
-)
 def test_following_the_missing_ldconfig_advice_repairs_the_library(
     home, monkeypatch, tmp_path
 ):

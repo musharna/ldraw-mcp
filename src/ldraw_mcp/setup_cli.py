@@ -17,9 +17,12 @@ import argparse
 import io
 import json
 import os
+import secrets
+import shutil
 import sys
 import urllib.request
 import zipfile
+import zlib
 from pathlib import Path
 
 LDRAW_LIBRARY_URL = "https://library.ldraw.org/library/updates/complete.zip"
@@ -74,6 +77,48 @@ def _undo(created: list[Path]) -> None:
             pass
 
 
+# What zipfile raises when a member's bytes cannot be read back, besides
+# BadZipFile (a bad CRC): an encrypted member, a compression method it has no
+# decompressor for, a deflate stream that does not decode. Each is the
+# archive being unusable, the same as a bad CRC, not a crash.
+_UNREADABLE_MEMBER = (RuntimeError, NotImplementedError, zlib.error)
+
+
+def _copy_member(zf: zipfile.ZipFile, member: str, dst) -> None:
+    """Stream `member` into the open file `dst` in chunks; BadZipFile if it cannot be read.
+
+    Chunked, so memory stays bounded however far the member decompresses.
+    zipfile checks the CRC as the last chunk is read, so a return means the
+    bytes written are the member's.
+    """
+    try:
+        with zf.open(member) as src:
+            shutil.copyfileobj(src, dst)
+    except _UNREADABLE_MEMBER as exc:
+        raise zipfile.BadZipFile(str(exc)) from exc
+
+
+def _replace_member(zf: zipfile.ZipFile, member: str, target: Path) -> None:
+    """Overwrite the existing `target` with `member` only once the member has read back whole.
+
+    The new bytes go to a file beside `target` (a short name of its own, so a
+    long member name is not pushed past NAME_MAX) that then replaces it, so a
+    member that fails leaves `target` as it was.
+    """
+    part = target.parent / f".ldraw-mcp-{secrets.token_hex(8)}.part"
+    try:
+        with open(part, "xb") as dst:
+            _copy_member(zf, member, dst)
+        os.replace(part, target)
+    finally:
+        # Already gone once it has replaced `target`; else the unfinished copy
+        # (a name only this function makes, so never anyone else's file).
+        try:
+            part.unlink()
+        except OSError:
+            pass
+
+
 def _extract(zf: zipfile.ZipFile, plan: list[tuple[str, Path]]) -> list[Path]:
     """Write each (member, target) of `plan`; return the paths this call created.
 
@@ -81,7 +126,8 @@ def _extract(zf: zipfile.ZipFile, plan: list[tuple[str, Path]]) -> list[Path]:
     so a run that stops partway must not leave that folder behind for the next
     run to skip on. On any exit but success, including an interrupt, what this
     call created is removed before the exception goes on. A file it overwrote
-    keeps the new content, as `--force` always did.
+    (`--force`) keeps the new content once its member has read back whole; the
+    member that fails leaves the file it was to replace as it was.
     """
     created: list[Path] = []
     done = False
@@ -91,11 +137,12 @@ def _extract(zf: zipfile.ZipFile, plan: list[tuple[str, Path]]) -> list[Path]:
                 _make_dirs(target, created)
             else:
                 _make_dirs(target.parent, created)
-                new = not os.path.lexists(target)
-                with zf.open(member) as src, open(target, "wb") as dst:
-                    if new:
-                        created.append(target)
-                    dst.write(src.read())
+                if os.path.lexists(target):
+                    _replace_member(zf, member, target)
+                    continue
+                with open(target, "wb") as dst:
+                    created.append(target)
+                    _copy_member(zf, member, dst)
         done = True
     finally:
         if not done:
@@ -121,7 +168,17 @@ def _contained(root: Path, rel: str) -> Path:
 
 
 def ldraw_library_present(ldraw_dir: Path) -> bool:
-    return (ldraw_dir / "parts").is_dir()
+    """Whether `ldraw_dir` holds a library the queries accept: parts/ and LDConfig.ldr.
+
+    A folder with parts/ alone (an interrupted extraction, a copy without the
+    root files) is refused by every colour query with "run ldraw-mcp-setup",
+    so it is not present. os.path, not Path: a folder that cannot be looked at
+    (before 3.14, a name past NAME_MAX raises from Path.is_dir) is not
+    present either, and the install step reports why.
+    """
+    return os.path.isdir(ldraw_dir / "parts") and os.path.isfile(
+        ldraw_dir / "LDConfig.ldr"
+    )
 
 
 def install_ldraw_library(ldraw_dir: Path, force: bool = False) -> bool:
@@ -185,7 +242,7 @@ def install_ldraw_library(ldraw_dir: Path, force: bool = False) -> bool:
         )
         return False
 
-    if ldraw_library_present(ldraw_dir):
+    if os.path.isdir(ldraw_dir / "parts"):
         _log(f"[ldraw] installed at {ldraw_dir}")
         return True
     _log(f"[ldraw] extraction finished but {ldraw_dir}/parts/ not found — check layout")

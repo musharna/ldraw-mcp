@@ -201,13 +201,6 @@ def test_a_library_install_that_failed_part_way_is_not_taken_as_installed(
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=StillBroken,
-    reason="setup_cli.install_ldraw_library: --force opens each existing file "
-    "for writing before its new bytes pass the CRC check, so a damaged download "
-    "truncates a working library's part to 0 bytes",
-)
 def test_a_forced_reinstall_that_fails_leaves_the_existing_files_intact(
     monkeypatch, tmp_path, capsys
 ):

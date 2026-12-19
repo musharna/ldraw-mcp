@@ -139,6 +139,7 @@ def test_setup_ldraw_dir_without_a_value_exits_2_naming_the_option(home):
     # downloaded) the same command succeeds and says it skipped.
     lib = home / "lib"
     (lib / "parts").mkdir(parents=True)
+    (lib / "LDConfig.ldr").write_text("0 LDraw.org Configuration File\n")
     status, out, err = _run(
         "ldraw_mcp.setup_cli", "--skip-addon", "--ldraw-dir", str(lib), home=home
     )
@@ -282,19 +283,13 @@ def test_setup_end_to_end_installs_both_into_tmp_and_a_rerun_downloads_nothing(
     )
 
 
-@pytest.mark.xfail(
-    sys.version_info < (3, 14),
-    strict=True,
-    reason="setup_cli.py:54 ldraw_library_present calls is_dir() outside any "
-    "handler; before 3.14 it raises ENAMETOOLONG for a too-long --ldraw-dir, "
-    "so setup dies with a traceback and the addon step never runs",
-)
 def test_setup_too_long_library_dir_is_refused_cleanly_and_the_addon_step_still_runs(
     home,
 ):
     # Positive control first: a library that is present is skipped, exit 0.
     ok = home / "ok"
     (ok / "parts").mkdir(parents=True)
+    (ok / "LDConfig.ldr").write_text("0 LDraw.org Configuration File\n")
     status, out, err = _run(
         "ldraw_mcp.setup_cli", "--skip-addon", "--ldraw-dir", str(ok), home=home
     )

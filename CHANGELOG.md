@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **`ldraw-mcp-setup` repairs a library that has `parts/` but no
+  `LDConfig.ldr`.** Colour lookups and `bill_of_materials` refuse such a
+  library with "run `ldraw-mcp-setup`", but setup called it already present
+  and skipped it, so the advice never worked. A library now counts as present
+  only with both. A `--ldraw-dir` whose name is too long for the filesystem is
+  refused with "cannot create the library folder" on Python before 3.14
+  instead of ending in a traceback before the add-on step.
+- **`ldraw-mcp-setup` refuses an archive whose members cannot be read.** An
+  encrypted member, a compression method Python cannot read, or a deflate
+  stream that does not decode ended the setup in a traceback; each is now
+  refused with the manual step, like a bad CRC, and the setup exits 1.
+- **`ldraw-mcp-setup` streams each archive member to disk**, so its memory no
+  longer grows with the largest decompressed member, and **`--force` keeps an
+  existing file until its replacement has read back whole**: a damaged
+  download used to truncate a working library's part to 0 bytes.
 - **The render tools follow a library that lies inside the model's folder.**
   A model in your home folder with the library at `~/.ldraw` had every part
   the importer found in the library checked as if it were a file beside the

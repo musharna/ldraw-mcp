@@ -25,6 +25,7 @@ import asyncio
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -157,8 +158,10 @@ def test_bill_of_materials_survives_the_mcp_json_wire_exactly(library):
     assert json.loads(text) == expected
     assert result.structured_content == expected
     assert bom.bill_of_materials(text=MODEL, library=library) == expected
-    assert '"description": null' in text
-    assert '"in_library": false' in text
+    # The JSON literals themselves, whatever spacing the MCP library writes
+    # (2.3 wrote `"key": null`, 2.4 writes `"key":null`).
+    assert re.search(r'"description":\s*null', text), text
+    assert re.search(r'"in_library":\s*false', text), text
 
     # Negative control in the same test: a model the parser refuses comes
     # back as a refusal naming the line, not as a document.

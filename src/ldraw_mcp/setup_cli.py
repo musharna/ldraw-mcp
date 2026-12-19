@@ -259,8 +259,21 @@ def _addon_root_in_zip(zf: zipfile.ZipFile) -> str | None:
     return None
 
 
+def _printable(text: str) -> str:
+    """`text` with each non-printable character (newline, ESC, BEL...) escaped.
+
+    For a value from the network, logged inside a line of the setup's own: a
+    newline in it would print a line the setup never wrote, and an escape
+    sequence would reach the terminal. Printable text is left as it is.
+    """
+    return "".join(c if c.isprintable() else repr(c)[1:-1] for c in text)
+
+
 def install_importldraw_addon(addon_dirs: list[Path], force: bool = False) -> bool:
     """Download the latest ImportLDraw addon and install into each addon dir."""
+    # Read once: the folders are walked twice (which have it, then the
+    # install), and an iterator would be empty by the second walk.
+    addon_dirs = list(addon_dirs)
     if not addon_dirs:
         _log(
             "[addon] no Blender addons directory detected under "
@@ -273,14 +286,20 @@ def install_importldraw_addon(addon_dirs: list[Path], force: bool = False) -> bo
         return False
 
     target_name = "io_scene_importldraw"
-    already = [d for d in addon_dirs if (d / target_name).is_dir()]
-    if already and not force:
-        _log(
-            f"[addon] {target_name} already installed in: "
-            + ", ".join(str(d) for d in already)
-            + " — skipping (use --force to reinstall)"
-        )
-        return True
+    # Each folder is decided on its own: one that has the addon is skipped,
+    # and one that lacks it (a Blender installed since, or one an earlier run
+    # failed on or never reached) is still installed into.
+    if not force:
+        already = [d for d in addon_dirs if (d / target_name).is_dir()]
+        if already:
+            _log(
+                f"[addon] {target_name} already installed in: "
+                + ", ".join(str(d) for d in already)
+                + " — skipping (use --force to reinstall)"
+            )
+        addon_dirs = [d for d in addon_dirs if d not in already]
+        if not addon_dirs:
+            return True
 
     # Every failure from here on prints this: a failed setup ends with "see
     # messages above for manual steps".
@@ -301,7 +320,7 @@ def install_importldraw_addon(addon_dirs: list[Path], force: bool = False) -> bo
         _log(manual_step)
         return False
 
-    _log(f"[addon] downloading {asset_url} ...")
+    _log(f"[addon] downloading {_printable(asset_url)} ...")
     try:
         req = urllib.request.Request(asset_url, headers={"User-Agent": "ldraw-mcp"})
         with urllib.request.urlopen(req, timeout=120) as resp:  # nosec B310 - https enforced in _find_addon_asset_url

@@ -1275,12 +1275,6 @@ def test_a_non_https_asset_url_from_the_release_api_is_refused(monkeypatch, caps
     assert setup_cli._find_addon_asset_url() == "https://example.invalid/z"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="install_importldraw_addon skips EVERY addons dir when any one "
-    "already has the addon, so a newly installed Blender never gets it",
-)
 def test_the_addon_is_installed_into_each_blender_that_lacks_it(
     monkeypatch, tmp_path, capsys
 ):

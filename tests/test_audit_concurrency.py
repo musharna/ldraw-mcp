@@ -209,11 +209,6 @@ def test_an_addon_install_interrupted_before_init_py_is_completed_by_the_retry(
     assert (retried, _tree(addons)) == (True, ADDON_TREE)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="install_importldraw_addon skips EVERY addon dir when any one has the "
-    "addon: a run stopped after the first dir never reaches the others",
-)
 def test_an_addon_install_stopped_between_two_blender_versions_finishes_on_retry(
     monkeypatch, tmp_path, capsys
 ):

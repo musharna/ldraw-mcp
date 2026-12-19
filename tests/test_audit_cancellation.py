@@ -621,11 +621,6 @@ def test_an_addon_install_interrupted_mid_copy_is_completed_by_the_rerun(
     assert (rerun, _files(dest)) == (True, ADDON_TREE)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="install_importldraw_addon interrupted between two Blender versions: "
-    "the rerun skips because ANY folder has the addon, so the second never gets it",
-)
 @pytest.mark.parametrize("error", INTERRUPTIONS)
 def test_an_addon_install_interrupted_before_the_second_blender_reaches_it_on_rerun(
     tmp_path, monkeypatch, capsys, error

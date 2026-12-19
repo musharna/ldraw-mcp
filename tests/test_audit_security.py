@@ -335,15 +335,6 @@ def _fake_urlopen(monkeypatch, release):
     return calls
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason=(
-        "setup_cli logs the https asset URL from the release API raw "
-        "('[addon] downloading {url}'), so a newline forges log lines and "
-        "ANSI escapes reach the terminal"
-    ),
-)
 def test_an_asset_url_from_the_api_cannot_write_raw_lines_to_the_terminal(
     monkeypatch, capsys, tmp_path
 ):

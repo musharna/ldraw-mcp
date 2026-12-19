@@ -630,12 +630,6 @@ RELEASE = json.dumps(
 ).encode()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=ContractDefect,
-    reason="install_importldraw_addon skips every Blender when any one has the "
-    "addon, so a newly installed Blender version never gets it",
-)
 def test_the_addon_is_installed_into_each_blender_that_lacks_it(
     home, monkeypatch, tmp_path, capsys
 ):

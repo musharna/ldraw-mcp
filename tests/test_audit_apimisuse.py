@@ -375,24 +375,8 @@ def test_a_timeout_that_cannot_bound_a_render_is_refused_before_blender(
 @pytest.mark.parametrize(
     "kind",
     [
-        pytest.param(
-            "one-folder generator",
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="install_importldraw_addon's `already` scan consumes an "
-                "iterator, so the install loop runs zero times and returns True",
-            ),
-        ),
-        pytest.param(
-            "empty iterator",
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="an empty iterator is truthy: the 'no addons directory' "
-                "refusal is skipped, the addon downloaded, nothing installed, True",
-            ),
-        ),
+        pytest.param("one-folder generator"),
+        pytest.param("empty iterator"),
     ],
 )
 def test_addon_folders_given_as_an_iterator_are_installed_into_or_refused(

@@ -14,19 +14,24 @@ When automatic detection fails, clear manual instructions are printed.
 """
 
 import argparse
+import contextvars
 import io
 import json
 import os
 import sys
+import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
+from typing import Any
 
 LDRAW_LIBRARY_URL = "https://library.ldraw.org/library/updates/complete.zip"
 IMPORTLDRAW_LATEST_API = (
     "https://api.github.com/repos/TobyLobster/ImportLDraw/releases/latest"
 )
 IMPORTLDRAW_RELEASES_PAGE = "https://github.com/TobyLobster/ImportLDraw/releases/latest"
+NO_ADDON_ASSET = "[addon] no downloadable zip asset found in the latest release"
 
 
 def _log(msg: str) -> None:
@@ -42,6 +47,37 @@ def _log(msg: str) -> None:
     except UnicodeEncodeError:
         msg = msg.encode(encoding, "backslashreplace").decode(encoding)
     print(msg, flush=True)
+
+
+# Set while a request must stay on https. urlopen follows redirects itself,
+# through whatever opener is installed, so checking the URL passed in covers
+# the first hop alone: an https URL that redirects to http:// was fetched in
+# the clear and its archive installed. urllib raises the `urllib.Request`
+# audit event for every request it opens, each redirect included, before it
+# connects; this hook refuses a non-https one there. Only the setup command
+# imports this module, so the process-wide hook is the command's own.
+_HTTPS_ONLY: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "ldraw_mcp_setup_https_only", default=False
+)
+
+
+def _refuse_plain_requests(event: str, args: tuple[object, ...]) -> None:
+    if event == "urllib.Request" and _HTTPS_ONLY.get():
+        url = args[0]
+        if urllib.parse.urlsplit(str(url)).scheme != "https":
+            raise urllib.error.URLError(f"refusing non-https URL {url!r}")
+
+
+sys.addaudithook(_refuse_plain_requests)
+
+
+def _urlopen_https(url: str | urllib.request.Request, timeout: float) -> Any:
+    """urlopen, refusing every request it opens that is not https, each redirect included."""
+    token = _HTTPS_ONLY.set(True)
+    try:
+        return urllib.request.urlopen(url, timeout=timeout)  # nosec B310 - _refuse_plain_requests refuses any scheme but https, on every hop
+    finally:
+        _HTTPS_ONLY.reset(token)
 
 
 def _make_dirs(path: Path, created: list[Path]) -> None:
@@ -146,7 +182,7 @@ def install_ldraw_library(ldraw_dir: Path, force: bool = False) -> bool:
         return False
     _log(f"[ldraw] downloading {LDRAW_LIBRARY_URL} ...")
     try:
-        with urllib.request.urlopen(LDRAW_LIBRARY_URL, timeout=120) as resp:  # nosec B310 - fixed https URL
+        with _urlopen_https(LDRAW_LIBRARY_URL, timeout=120) as resp:
             data = resp.read()
     except Exception as exc:  # noqa: BLE001
         _log(f"[ldraw] download FAILED: {exc}")
@@ -204,14 +240,20 @@ def detect_blender_addon_dirs() -> list[Path]:
 
 
 def _find_addon_asset_url() -> str | None:
+    """The latest release's zip URL, or None after logging why there is none.
+
+    None stands for two outcomes, no zip in the release and a zip whose URL is
+    refused, so the reason is logged here, where the two are still told apart.
+    """
     req = urllib.request.Request(
         IMPORTLDRAW_LATEST_API, headers={"Accept": "application/vnd.github+json"}
     )
-    with urllib.request.urlopen(req, timeout=60) as resp:  # nosec B310 - fixed https URL
+    with _urlopen_https(req, timeout=60) as resp:
         release = json.load(resp)
     # The release is data from the network: a value of the wrong type costs
     # only the record that holds it, never the whole listing.
     if not isinstance(release, dict):
+        _log(NO_ADDON_ASSET)
         return None
     assets = release.get("assets")
     for asset in assets if isinstance(assets, list) else []:
@@ -232,8 +274,11 @@ def _find_addon_asset_url() -> str | None:
         # or an https URL, never "".
         zipball = release.get("zipball_url")
         url = zipball if zipball and isinstance(zipball, str) else None
+    if not url:
+        _log(NO_ADDON_ASSET)
+        return None
     # the URL is data from the API response: enforce https rather than trust provenance
-    if url and not url.startswith("https://"):
+    if not url.startswith("https://"):
         _log(f"[addon] refusing non-https asset URL from the release API: {url!r}")
         return None
     return url
@@ -297,14 +342,14 @@ def install_importldraw_addon(addon_dirs: list[Path], force: bool = False) -> bo
         return False
 
     if not asset_url:
-        _log("[addon] no downloadable zip asset found in the latest release")
+        # _find_addon_asset_url has logged why.
         _log(manual_step)
         return False
 
     _log(f"[addon] downloading {asset_url} ...")
     try:
         req = urllib.request.Request(asset_url, headers={"User-Agent": "ldraw-mcp"})
-        with urllib.request.urlopen(req, timeout=120) as resp:  # nosec B310 - https enforced in _find_addon_asset_url
+        with _urlopen_https(req, timeout=120) as resp:
             data = resp.read()
     except Exception as exc:  # noqa: BLE001
         _log(f"[addon] download FAILED: {exc}")
@@ -365,15 +410,27 @@ def install_importldraw_addon(addon_dirs: list[Path], force: bool = False) -> bo
     return ok
 
 
+def _folder_argument(value: str) -> str:
+    # Path("") is Path("."): `--ldraw-dir "$UNSET"` would unpack the whole
+    # library into the working directory.
+    if not value:
+        raise argparse.ArgumentTypeError("an empty value names no folder")
+    return value
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="ldraw-mcp-setup",
         description="Install the LDraw parts library and ImportLDraw Blender addon.",
     )
+    # The default is worked out after parsing, from the same `~` as a typed
+    # value: computed here, Path.home() ran even when --ldraw-dir named the
+    # folder, and with no home folder the command died in a traceback.
     parser.add_argument(
         "--ldraw-dir",
-        default=os.environ.get("LDRAW_LIBRARY_PATH") or str(Path.home() / ".ldraw"),
-        help="Where to install the LDraw parts library (default: ~/.ldraw)",
+        type=_folder_argument,
+        help="Where to install the LDraw parts library "
+        "(default: $LDRAW_LIBRARY_PATH if set, else ~/.ldraw)",
     )
     parser.add_argument(
         "--skip-library", action="store_true", help="Don't install the LDraw library"
@@ -385,6 +442,8 @@ def main() -> None:
         "--force", action="store_true", help="Reinstall even if present"
     )
     args = parser.parse_args()
+    if args.ldraw_dir is None:
+        args.ldraw_dir = os.environ.get("LDRAW_LIBRARY_PATH") or "~/.ldraw"
 
     try:
         ldraw_dir = Path(args.ldraw_dir).expanduser()

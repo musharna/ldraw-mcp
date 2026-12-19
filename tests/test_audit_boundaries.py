@@ -347,13 +347,6 @@ def stand_in_blender(monkeypatch, tmp_path):
     return started
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=Bug,
-    reason="render.render_ldraw passes timeout to subprocess.run unchecked: nan "
-    "and inf start Blender, then escape as ValueError/OverflowError from "
-    "subprocess internals naming no argument",
-)
 @pytest.mark.parametrize("timeout", [float("nan"), float("inf")], ids=["nan", "inf"])
 def test_a_non_finite_timeout_is_refused_by_name_or_honoured(
     stand_in_blender, tmp_path, timeout

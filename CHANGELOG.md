@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+- **A render that is cancelled or times out stops Blender, launcher and all.**
+  A render the MCP client cancelled kept Blender running until it finished,
+  up to the 600 s timeout, because the tool ran in a thread cancellation
+  could not reach; the render tools now stop Blender when the call is
+  cancelled. A timeout killed only the process the render started, so a
+  Blender run through a wrapper script kept rendering, orphaned. Each render
+  now runs Blender in a process group of its own and kills the whole group
+  when it ends, however it ends. Library callers can stop a render from
+  another thread by setting `render.STOP` to a `threading.Event` and setting
+  the event.
+- **`render.render_ldraw` refuses a `timeout` that cannot bound a render
+  before Blender starts.** A string, zero, a negative number, `nan`, `inf` or
+  a value past what subprocess can wait for started Blender and then failed
+  with a raw `TypeError`, `ValueError` or `OverflowError`, or killed it at
+  once. A timeout must be a number of seconds with
+  `0 < timeout <= render.MAX_TIMEOUT` (a day); anything else is a
+  `ValueError` naming `timeout`. The MCP tools do not take a timeout.
+- **A failed render's message shows what Blender printed, as printed.**
+  Blender's output was decoded in the locale's encoding, so under an ASCII
+  locale a non-ASCII path in a traceback came back garbled, and every render
+  raised `EncodingWarning` under `-X warn_default_encoding`; it is now read
+  as UTF-8. The last lines of stdout and stderr were joined with no line
+  break between them, so a status line cut off by a crash ran into the first
+  line of the crash; each pipe now keeps its own lines.
 - **The render tools follow a library that lies inside the model's folder.**
   A model in your home folder with the library at `~/.ldraw` had every part
   the importer found in the library checked as if it were a file beside the

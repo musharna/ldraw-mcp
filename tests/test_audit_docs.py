@@ -1278,11 +1278,6 @@ def test_setup_prints_manual_steps_when_detection_fails(home, monkeypatch, capsy
     assert "Blender itself is a prerequisite and is NOT installed" in setup_cli.__doc__
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="ldraw-mcp-setup --help says the library default is ~/.ldraw, but "
-    "the default is LDRAW_LIBRARY_PATH when that is set",
-)
 def test_setup_help_states_the_real_library_default(
     home, monkeypatch, capsys, tmp_path
 ):

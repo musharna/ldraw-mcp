@@ -462,12 +462,6 @@ def test_a_library_path_with_a_tilde_names_the_same_folder_to_setup_and_server(
     assert found == home / "ldraw"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="ldraw-mcp-setup --ldraw-dir '' is Path('') = '.', so the library is "
-    "extracted into the working directory and setup reports complete",
-)
 def test_an_empty_library_folder_argument_does_not_extract_into_the_cwd(
     monkeypatch, tmp_path, capsys
 ):

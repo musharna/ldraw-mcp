@@ -330,12 +330,6 @@ class _LibrarySpy:
         return True
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="setup_cli.py:280/295 --ldraw-dir '' becomes Path('.'): the library "
-    "is installed into the current directory, while an empty "
-    "LDRAW_LIBRARY_PATH is treated as unset",
-)
 def test_setup_empty_ldraw_dir_is_not_the_current_directory(monkeypatch, home):
     spy = _LibrarySpy(monkeypatch)
 
@@ -364,11 +358,6 @@ def test_setup_empty_ldraw_dir_is_not_the_current_directory(monkeypatch, home):
     assert spy.dirs in ([], [home / ".ldraw"])
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="setup_cli.py:281 --help says '(default: ~/.ldraw)' even when "
-    "LDRAW_LIBRARY_PATH is set and is the real default",
-)
 def test_setup_help_states_the_default_library_dir_that_is_used(
     monkeypatch, home, capsys
 ):

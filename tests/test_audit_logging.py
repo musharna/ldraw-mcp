@@ -305,12 +305,6 @@ def test_setup_sends_and_prints_no_credential_from_the_environment(
 # --------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="setup_cli.py:222 logs the release API's asset URL unescaped, so a "
-    "newline in it forges a log line",
-)
 def test_a_url_from_the_release_api_cannot_write_a_line_of_its_own(
     monkeypatch, tmp_path, capsys
 ):

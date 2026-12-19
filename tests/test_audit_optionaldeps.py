@@ -565,12 +565,6 @@ def test_a_release_without_a_zip_or_zipball_is_a_manual_step(env, monkeypatch, c
     assert setup_cli.install_importldraw_addon([addons]) is True
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="ldraw-mcp-setup skips the addon for every Blender when one "
-    "version's addons dir already has it, so a newly installed Blender "
-    "never gets it and setup still reports success",
-)
 def test_setup_installs_the_addon_into_a_new_blender_beside_an_old_one(
     tmp_path, monkeypatch
 ):

@@ -963,11 +963,6 @@ def test_an_installed_addon_is_one_blender_script_enables_in_every_dir(top, n_di
         assert len(net.asked) == 2  # the second call asked nothing
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="setup_cli.install_importldraw_addon skips EVERY addons dir when ANY already holds the add-on, so a newly installed Blender version never gets it",
-)
 def test_setup_installs_the_addon_into_a_new_blender_version_beside_an_old_one(
     tmp_path, monkeypatch
 ):

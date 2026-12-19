@@ -904,11 +904,6 @@ def test_setup_refuses_a_zip_slip_addon_and_a_plain_http_asset(
     ).is_file()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="setup_cli.install_importldraw_addon skips EVERY Blender version once one "
-    "already has the addon, so a newly installed Blender never gets it",
-)
 def test_setup_installs_the_addon_into_a_new_blender_version(
     monkeypatch, capsys, _clean_env
 ):

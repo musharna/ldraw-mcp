@@ -460,11 +460,6 @@ def test_an_addon_install_killed_mid_copy_is_finished_by_the_next_run(
     assert _holds(addons, ADDON_TREE) == ADDON_TREE
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="install_importldraw_addon: once any addons dir has the addon, a rerun "
-    "skips every dir, so one that failed before is never installed",
-)
 def test_an_addons_dir_that_failed_is_installed_by_the_next_run(
     monkeypatch, tmp_path, capsys
 ):
@@ -482,7 +477,7 @@ def test_an_addons_dir_that_failed_is_installed_by_the_next_run(
         QUERYING
         + DOWNLOADING
         + f"[addon] installing into {good / 'io_scene_importldraw'}\n"
-        + "[addon] refusing the downloaded archive: "
+        + f"[addon] could not install into {later / 'io_scene_importldraw'}: "
         + f"[Errno {errno.EEXIST}] File exists: {str(later)!r}\n"
         + ADDON_MANUAL_STEP
     )

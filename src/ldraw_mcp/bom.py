@@ -31,6 +31,7 @@ import os
 import re
 import stat
 from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -75,11 +76,43 @@ def _lines(text: str) -> list[str]:
     TypeError for bytes, by name: a file's `read_bytes()` handed over by
     mistake would otherwise match no line and read as a file with nothing in
     it (an LDConfig.ldr with no colours)."""
+    return list(_iter_lines(text))
+
+
+def _iter_lines(text: str) -> Iterator[str]:
+    """`_lines(text)` one line at a time (the TypeError still at the call): a
+    model is parsed line by line, so it never holds a copy of every line of a
+    model at once, which for short lines cost many times the model's size."""
     if not isinstance(text, str):
         raise TypeError(
             f"LDraw text must be str, not {type(text).__name__}; decode the bytes first"
         )
-    return _LINE_BREAK.split(text)
+    return _each_line(text)
+
+
+def _each_line(text: str) -> Iterator[str]:
+    start = 0
+    for brk in _LINE_BREAK.finditer(text):
+        yield text[start : brk.start()]
+        start = brk.end()
+    yield text[start:]
+
+
+# How much of a token from the model a refusal quotes. A token is data from
+# the model, and a refusal reaches the calling model as the tool's text: a
+# megabyte-long name was a megabyte-long error. server.py cuts a caller's path
+# to the same length.
+_SHOWN = 200
+
+
+def _clip(text: str) -> str:
+    """`text`, cut to _SHOWN characters for a refusal."""
+    return text if len(text) <= _SHOWN else text[:_SHOWN] + "..."
+
+
+def _quote(text: str) -> str:
+    """`repr(text)`, cut to _SHOWN characters for a refusal."""
+    return repr(text) if len(text) <= _SHOWN else repr(text[:_SHOWN]) + "..."
 
 
 def normalise_name(name: str) -> str:
@@ -111,7 +144,7 @@ def check_reference(name: str) -> str:
         or ":" in segments[0]  # a drive, `c:`
     ):
         raise LDrawModelError(
-            f"reference {normal!r} leaves the model's directory; refusing to follow it"
+            f"reference {_quote(normal)} leaves the model's directory; refusing to follow it"
         )
     return normal
 
@@ -124,7 +157,7 @@ def check_inside(found: Path, directory: Path, name: str) -> None:
     # left inside the folder is refused by the read that follows (ELOOP).
     if not Path(os.path.realpath(found)).is_relative_to(directory):
         raise LDrawModelError(
-            f"reference {name!r} resolves outside the model's directory; refusing to follow it"
+            f"reference {_quote(name)} resolves outside the model's directory; refusing to follow it"
         )
 
 
@@ -150,12 +183,21 @@ def _check_model_stat(info: os.stat_result, path: Path) -> None:
         )
 
 
+# ASCII digits only: int() also reads `_` digit groups and every Unicode
+# digit, so `1_6` and Arabic-Indic `١٦` were read as colour 16.
+_DECIMAL_CODE = re.compile(r"[+-]?[0-9]+")
+_HEX_CODE = re.compile(r"0x[0-9a-f]+")
+
+
 def parse_colour_code(token: str) -> int:
-    """A colour token: decimal code, or a direct colour `0x2RRGGBB`."""
+    """A colour token: decimal code, or a direct colour `0x2RRGGBB`;
+    ValueError for anything else."""
     text = token.strip().lower()
-    if text.startswith("0x"):
+    if _HEX_CODE.fullmatch(text):
         return int(text, 16)
-    return int(text)
+    if _DECIMAL_CODE.fullmatch(text):
+        return int(text)
+    raise ValueError("not a decimal colour code or 0x2RRGGBB")
 
 
 def direct_colour_rgb(code: int) -> str | None:
@@ -184,8 +226,10 @@ def _split_sections(text: str, origin: str) -> tuple[str, dict[str, list[_Ref]]]
     current: list[_Ref] | None = None
     in_data = False
 
-    for lineno, raw in enumerate(_lines(text), start=1):
-        tokens = raw.split()
+    for lineno, raw in enumerate(_iter_lines(text), start=1):
+        # The line type, its META keyword and the rest: never a token per
+        # word, which for a long comment line cost many times the line.
+        tokens = raw.split(None, 2)
         if not tokens:
             continue
         if tokens[0] == "0":
@@ -194,7 +238,7 @@ def _split_sections(text: str, origin: str) -> tuple[str, dict[str, list[_Ref]]]
             # case-folding match turned into section boundaries.
             meta = tokens[1] if len(tokens) > 1 else ""
             if meta == "FILE" or meta == "!DATA":
-                name = normalise_name(raw.split(None, 2)[2]) if len(tokens) > 2 else ""
+                name = normalise_name(tokens[2]) if len(tokens) > 2 else ""
                 if not name:
                     raise LDrawModelError(
                         f"{origin}:{lineno}: `0 {meta}` without a file name"
@@ -205,7 +249,7 @@ def _split_sections(text: str, origin: str) -> tuple[str, dict[str, list[_Ref]]]
                     continue
                 if name in sections:
                     raise LDrawModelError(
-                        f"{origin}:{lineno}: sub-model {name!r} is defined twice"
+                        f"{origin}:{lineno}: sub-model {_quote(name)} is defined twice"
                     )
                 if not sections:
                     main = name
@@ -224,7 +268,7 @@ def _split_sections(text: str, origin: str) -> tuple[str, dict[str, list[_Ref]]]
             colour = parse_colour_code(parts[1])
         except ValueError:
             raise LDrawModelError(
-                f"{origin}:{lineno}: colour {parts[1]!r} is neither a code nor 0x2RRGGBB"
+                f"{origin}:{lineno}: colour {_quote(parts[1])} is neither a code nor 0x2RRGGBB"
             ) from None
         if current is None:
             if sections:
@@ -265,6 +309,20 @@ def _read_model(path: Path) -> str:
         raise LDrawModelError(f"{path} is not UTF-8 text: {exc}") from exc
 
 
+# A section's key: (the sibling file it is in, or None for the model's own
+# sections; its name). A tuple, not one string: no `0 FILE` name can spell
+# another file's key, as `file:sub.ldr#sub.ldr` did when the two were joined.
+_Key = tuple[str | None, str]
+
+
+def _section_name(key: _Key) -> str:
+    """How a refusal names a section: its name, and the sibling file that
+    holds it when that is not the file's own name."""
+    file, name = key
+    shown = name if file is None or file == name else f"{name} in {file}"
+    return _clip(shown)
+
+
 class _Model:
     """Sections of one model plus, for a model on disk, its sibling files."""
 
@@ -274,10 +332,17 @@ class _Model:
                 f"model text exceeds the {MAX_MODEL_BYTES}-byte limit for a model"
             )
         self.directory = directory.resolve() if directory else None
-        self.main, self.sections = _split_sections(text, origin)
-        self._memo: dict[str, Counter] = {}
-        self._scopes: dict[str, tuple[str, str]] = {}
-        self._loaded_siblings: dict[str, str | None] = {}
+        self.main, own = _split_sections(text, origin)
+        self.sections: dict[_Key, list[_Ref]] = {
+            (None, name): refs for name, refs in own.items()
+        }
+        # {section: (its counts, its height, the child on its deepest path)}.
+        # A section's height is how many sub-models nest below it (0 for one
+        # that places only parts); where it is placed decides only how deep
+        # that ends, so a memoised section is checked against the cap again.
+        self._memo: dict[_Key, tuple[Counter, int, _Key | None]] = {}
+        # {sibling name: its main section's key, or None if no such file}
+        self._loaded_siblings: dict[str, _Key | None] = {}
         self._listings: dict[Path, dict[str, Path]] = {}
 
     def _listing(self, folder: Path) -> dict[str, Path]:
@@ -294,7 +359,7 @@ class _Model:
             self._listings[folder] = listing
         return listing
 
-    def _sibling(self, name: str) -> str | None:
+    def _sibling(self, name: str) -> _Key | None:
         """Section key for a sibling model file named `name`, loading it once.
 
         Only files inside the model's own directory tree are read: `name` has
@@ -312,53 +377,73 @@ class _Model:
                 return None
             found = match
         check_inside(found, self.directory, name)
-        key = f"file:{name}"
         sub_main, sub_sections = _split_sections(_read_model(found), name)
-        # The sibling's own MPD sections are visible only under its prefix, so
-        # they cannot shadow (or be shadowed by) the referencing model's.
+        # The sibling's own MPD sections are keyed by its name, so they cannot
+        # shadow (or be shadowed by) the referencing model's.
         for sec_name, refs in sub_sections.items():
-            self.sections[f"{key}#{sec_name}"] = refs
-        self._scopes[key] = (f"{key}#", sub_main)
+            self.sections[(name, sec_name)] = refs
+        key = (name, sub_main)
         self._loaded_siblings[name] = key
         return key
 
     def count(self) -> Counter:
-        return self._count(self.main, "", [])
+        return self._count((None, self.main), [])
 
-    def _resolve(self, name: str, scope: str) -> tuple[str, str] | None:
-        """(section key, scope for that section's own references), or None = part."""
-        if scope + name in self.sections:
-            return scope + name, scope
+    def _resolve(self, name: str, scope: str | None) -> _Key | None:
+        """The section `name` names from inside the file `scope` (None for
+        the model's own), or None = part."""
+        if (scope, name) in self.sections:
+            return scope, name
         # Not a section of this file: the importer would look it up on disk.
         check_reference(name)
-        key = self._sibling(name)
-        if key is None:
-            return None
-        prefix, sub_main = self._scopes[key]
-        return prefix + sub_main, prefix
+        return self._sibling(name)
 
-    def _count(self, section: str, scope: str, stack: list[str]) -> Counter:
+    def _too_deep(self, path: list[_Key]) -> LDrawModelError:
+        shown = " -> ".join(_section_name(key) for key in path[:4])
+        return LDrawModelError(
+            f"sub-models nest deeper than {MAX_SUBMODEL_DEPTH}: {shown} ..."
+        )
+
+    def _count(self, section: _Key, stack: list[_Key]) -> Counter:
         """{(part, colour): quantity} for one section, colour 16 left symbolic."""
         if section in stack:
-            chain = " -> ".join([*stack[stack.index(section) :], section])
+            chain = " -> ".join(
+                _section_name(key) for key in [*stack[stack.index(section) :], section]
+            )
             raise LDrawReferenceCycleError(f"sub-model reference cycle: {chain}")
         if section in self._memo:
-            return self._memo[section]
+            counts, height, _ = self._memo[section]
+            if len(stack) + height >= MAX_SUBMODEL_DEPTH:
+                path = [*stack, section]
+                while len(path) < 4 and self._memo[path[-1]][2] is not None:
+                    path.append(self._memo[path[-1]][2])
+                raise self._too_deep(path)
+            return counts
         if len(stack) >= MAX_SUBMODEL_DEPTH:
-            raise LDrawModelError(
-                f"sub-models nest deeper than {MAX_SUBMODEL_DEPTH}: {' -> '.join(stack[:4])} ..."
-            )
+            raise self._too_deep(stack)
+        # Parts are tallied per line; a sub-model is counted once, at its first
+        # placement, and its counts merged once per colour it is placed in. A
+        # merge per placement made R placements of a K-part sub-model R x K.
         total: Counter = Counter()
+        placed: dict[tuple[_Key, int], int] = {}
+        children: dict[_Key, Counter] = {}
+        height, deepest = 0, None
         for ref in self.sections[section]:
-            target = self._resolve(ref.name, scope)
+            target = self._resolve(ref.name, section[0])
             if target is None:
                 total[(ref.name, ref.colour)] += 1
                 continue
-            child = self._count(target[0], target[1], [*stack, section])
-            for (part, colour), qty in child.items():
-                inherited = ref.colour if colour == MAIN_COLOUR else colour
-                total[(part, inherited)] += qty
-        self._memo[section] = total
+            if target not in children:
+                children[target] = self._count(target, [*stack, section])
+                below = self._memo[target][1] + 1
+                if below > height:
+                    height, deepest = below, target
+            placed[(target, ref.colour)] = placed.get((target, ref.colour), 0) + 1
+        for (target, placed_colour), times in placed.items():
+            for (part, colour), qty in children[target].items():
+                inherited = placed_colour if colour == MAIN_COLOUR else colour
+                total[(part, inherited)] += qty * times
+        self._memo[section] = (total, height, deepest)
         return total
 
 

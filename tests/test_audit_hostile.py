@@ -114,12 +114,6 @@ def _scoped_models(tmp_path):
     (tmp_path / "s2.ldr").write_text(ref(2, "x.ldr") + "\n")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="bom._Model stores a sibling file's sections under 'file:<name>#<section>' "
-    "in the same dict as the model's own MPD sections, so a section named that way "
-    "is overwritten by, or shadows, the sibling's",
-)
 def test_an_mpd_section_name_cannot_reach_a_sibling_files_scope(tmp_path, no_library):
     """`_sibling` promises its sections "cannot shadow (or be shadowed by) the
     referencing model's". A model whose own `0 FILE` name is

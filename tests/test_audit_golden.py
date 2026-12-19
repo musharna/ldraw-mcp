@@ -530,9 +530,11 @@ def test_render_builds_the_exact_blender_command_and_stitches_the_views(spy, tmp
         "--ldraw-dir",
         str(spy.library),
     ]
+    # The render's own process group: a pid, so its type is what is pinned.
+    assert isinstance(kwargs.pop("process_group"), int)
     assert kwargs == {
         "capture_output": True,
-        "text": True,
+        "encoding": "utf-8",
         "errors": "replace",
         "timeout": 600,
         "check": False,

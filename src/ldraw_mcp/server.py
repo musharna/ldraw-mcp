@@ -24,9 +24,12 @@ Requirements (see README.md):
 """
 
 import tempfile
+import threading
 from functools import wraps
 from pathlib import Path
 from typing import Any
+
+import anyio
 
 # mcp 2.x renamed FastMCP to MCPServer and removed mcp.server.fastmcp entirely.
 # Same class, same decorator, same kwargs — a rename, not a rewrite. Image moved
@@ -91,6 +94,53 @@ def _surfaces_refusals(tool):
             raise ToolError(str(exc)) from exc
 
     return surfaced
+
+
+def _stops_on_cancel(tool):
+    """Register `tool` as an MCP tool whose render stops when the client
+    cancels the call; return `tool` itself, unchanged, for direct callers.
+
+    MCPServer runs a sync tool in a worker thread that cancellation cannot
+    reach: a cancelled render kept Blender running until it finished, up to
+    the 600 s timeout. The registered tool is async. It still runs `tool` in a
+    worker thread, with `render.STOP` set to an event that a sibling task sets
+    when the call is cancelled, and waits for the worker, which then stops
+    Blender and cleans up, before the cancellation goes on.
+    """
+
+    @wraps(tool)
+    async def cancellable(**kwargs):
+        stop = threading.Event()
+
+        async def stop_when_cancelled():
+            try:
+                await anyio.sleep_forever()
+            finally:
+                stop.set()
+
+        def outcome():
+            # Raised here, an exception would leave the task group below
+            # wrapped in an ExceptionGroup, which no refusal handler matches.
+            try:
+                return tool(**kwargs), None
+            except Exception as exc:  # noqa: BLE001 - re-raised as is below
+                return None, exc
+
+        token = ldraw_render.STOP.set(stop)
+        try:
+            async with anyio.create_task_group() as tasks:
+                tasks.start_soon(stop_when_cancelled)
+                # Not abandoned on cancel: the worker is waited for.
+                result, error = await anyio.to_thread.run_sync(outcome)
+                tasks.cancel_scope.cancel()
+        finally:
+            ldraw_render.STOP.reset(token)
+        if error is not None:
+            raise error
+        return result
+
+    mcp.tool()(cancellable)
+    return tool
 
 
 @mcp.tool()
@@ -184,7 +234,7 @@ def _render(ldr_path: str, azimuths: str, resolution: int, samples: int) -> Rend
     return content
 
 
-@mcp.tool()
+@_stops_on_cancel
 @_surfaces_refusals
 def render_ldraw_file(
     path: str,
@@ -204,7 +254,7 @@ def render_ldraw_file(
     return _render(str(_existing_path(path)), azimuths, resolution, samples)
 
 
-@mcp.tool()
+@_stops_on_cancel
 @_surfaces_refusals
 def render_ldraw_text(
     ldr: str,

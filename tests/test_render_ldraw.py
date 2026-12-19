@@ -84,9 +84,11 @@ def test_a_call_that_sets_nothing_renders_with_the_defaults(monkeypatch, tmp_pat
         "--ldraw-dir",
         str(library),
     ]
+    # The render's own process group: a pid, so its type is what is pinned.
+    assert isinstance(kwargs.pop("process_group"), int)
     assert kwargs == {
         "capture_output": True,
-        "text": True,
+        "encoding": "utf-8",
         "errors": "replace",
         "timeout": 600,
         "check": False,
@@ -138,9 +140,11 @@ def test_every_argument_off_its_default_reaches_blender_unchanged(
         "--ldraw-dir",
         str(library),
     ]
+    # The render's own process group: a pid, so its type is what is pinned.
+    assert isinstance(kwargs.pop("process_group"), int)
     assert kwargs == {
         "capture_output": True,
-        "text": True,
+        "encoding": "utf-8",
         "errors": "replace",
         "timeout": 42,
         "check": False,

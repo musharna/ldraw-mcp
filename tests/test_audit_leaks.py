@@ -351,14 +351,6 @@ def test_a_render_past_its_timeout_kills_blender_and_removes_its_temp_dir(
         _kill_if_running(pid)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason=(
-        "render.render_ldraw_report kills only the process it started on timeout: "
-        "a Blender launched by a wrapper script keeps rendering, orphaned"
-    ),
-)
 def test_a_render_past_its_timeout_stops_a_blender_run_through_a_launcher(
     blender, model, tmproot, tmp_path, monkeypatch
 ):

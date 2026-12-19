@@ -475,12 +475,6 @@ def _stand_in(monkeypatch, tmp_path, *, exit_code, views, stdout, stderr):
     monkeypatch.setattr(ldraw_render, "ldraw_library_dir", lambda: tmp_path / "ldraw")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="render.py:383 joins stdout and stderr with no separator, so a last "
-    "stdout line without a newline fuses with stderr's first line",
-)
 def test_the_failure_tail_keeps_a_line_from_each_pipe_apart(monkeypatch, tmp_path):
     """Real execution: a process killed mid-line (a crash during a render
     status line) leaves stdout without a trailing newline, and its stderr

@@ -173,9 +173,11 @@ def test_a_call_that_sets_nothing_renders_with_the_defaults(blender, tmp_path):
         "--ldraw-dir",
         str(blender.library),
     ]
+    # The render's own process group: a pid, so its type is what is pinned.
+    assert isinstance(kwargs.pop("process_group"), int)
     assert kwargs == {
         "capture_output": True,
-        "text": True,
+        "encoding": "utf-8",
         "errors": "replace",
         "timeout": 600,
         "check": False,

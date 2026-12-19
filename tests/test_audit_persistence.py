@@ -575,13 +575,6 @@ def _stand_in(monkeypatch, tmp_path, views):
     monkeypatch.setenv("LDRAW_LIBRARY_PATH", str(library))
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=StillBroken,
-    reason="render.render_ldraw_report: a view PNG Blender left truncated (exit 0, "
-    "e.g. a full disk) escapes from _frame_spread as PIL's OSError 'image file is "
-    "truncated', not the LDrawRenderError its callers are told to catch",
-)
 def test_a_truncated_view_from_blender_is_a_render_error(monkeypatch, tmp_path):
     model = tmp_path / "brick.ldr"
     model.write_text(_line(4, "3001.dat") + "\n", encoding="utf-8")

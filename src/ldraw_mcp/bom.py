@@ -374,15 +374,23 @@ def parse_ldconfig(text: str) -> dict[int, dict]:
         tokens = raw.split()
         if len(tokens) < 3 or tokens[0] != "0" or tokens[1].upper() != "!COLOUR":
             continue
+        # A colour's own fields end where its MATERIAL clause begins: the
+        # clause has a VALUE, ALPHA and so on of its own, which describe the
+        # glitter or speckle, not the colour.
+        own = (
+            tokens[: tokens.index("MATERIAL", 3)]
+            if "MATERIAL" in tokens[3:]
+            else tokens
+        )
         fields = {}
         for key in ("CODE", "VALUE", "EDGE", "ALPHA", "LUMINANCE"):
-            if key in tokens[3:]:
-                idx = tokens.index(key, 3)
-                if idx + 1 >= len(tokens):
+            if key in own[3:]:
+                idx = own.index(key, 3)
+                if idx + 1 >= len(own):
                     raise LDrawLibraryError(
                         f"LDConfig.ldr:{lineno}: {key} has no value"
                     )
-                fields[key] = tokens[idx + 1]
+                fields[key] = own[idx + 1]
         if "CODE" not in fields or "VALUE" not in fields:
             raise LDrawLibraryError(
                 f"LDConfig.ldr:{lineno}: !COLOUR without CODE and VALUE"
@@ -426,7 +434,11 @@ def parse_ldconfig(text: str) -> dict[int, dict]:
 
 @lru_cache(maxsize=4)
 def _colours_cached(config_path: str, mtime_ns: int, size: int) -> dict[int, dict]:
-    return parse_ldconfig(Path(config_path).read_text(encoding="utf-8-sig"))
+    try:
+        text = Path(config_path).read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise LDrawLibraryError(f"{config_path} is not UTF-8 text: {exc}") from exc
+    return parse_ldconfig(text)
 
 
 def load_colours(library: Path) -> dict[int, dict]:

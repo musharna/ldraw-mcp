@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **A colour's MATERIAL clause no longer stands in for the colour's own
+  VALUE or ALPHA.** `LDConfig.ldr` describes glitter and speckle with
+  `MATERIAL GLITTER VALUE v ALPHA a ...`, and the colour table looked for
+  VALUE and ALPHA anywhere on the line, so an opaque colour with translucent
+  glitter was listed with the glitter's alpha, and a `!COLOUR` with no VALUE
+  of its own took the glitter's instead of being refused. Only the fields
+  before `MATERIAL` are the colour's now.
+- **An `LDConfig.ldr` that is not UTF-8 is refused naming the file.** A
+  corrupt or truncated download made `lookup_colour` and `bill_of_materials`
+  fail with a bare `UnicodeDecodeError` that named neither the file nor the
+  library; they now raise `LDrawLibraryError` with the file's path and the
+  decode error, as a model file that is not UTF-8 already did.
 - **The render tools follow a library that lies inside the model's folder.**
   A model in your home folder with the library at `~/.ldraw` had every part
   the importer found in the library checked as if it were a file beside the

@@ -374,12 +374,6 @@ OWN = "0 !COLOUR Glitter_Red CODE 500 VALUE #C91A09 EDGE #333333 ALPHA 255"
 GLITTER = "MATERIAL GLITTER VALUE #FFFFFF ALPHA 128 FRACTION 0.1 VFRACTION 0.2 SIZE 1"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="bom.parse_ldconfig looks for VALUE/ALPHA anywhere on the line, so a "
-    "MATERIAL clause's own VALUE/ALPHA stands in for a colour's missing one",
-)
 def test_a_material_clause_does_not_lend_its_value_or_alpha_to_the_colour():
     opaque = OWN.replace(" ALPHA 255", "")
     no_value = opaque.replace(" VALUE #C91A09", "")
@@ -403,12 +397,6 @@ def test_a_material_clause_does_not_lend_its_value_or_alpha_to_the_colour():
         raise AssertionError(f"the MATERIAL clause lent its VALUE: {lent}")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=UnicodeDecodeError,
-    reason="bom._colours_cached reads LDConfig.ldr with no decode handling, so a "
-    "non-UTF-8 byte escapes load_colours as a bare UnicodeDecodeError naming no file",
-)
 def test_a_non_utf8_ldconfig_is_refused_as_a_library_error_naming_the_file(tmp_path):
     line = "0 !COLOUR Caf\u00e9_Red CODE 4 VALUE #C91A09 EDGE #333333\n"
     (tmp_path / "LDConfig.ldr").write_text(line, encoding="utf-8")

@@ -744,13 +744,6 @@ def test_check_renderer_reports_each_state_of_each_piece(
         assert ldraw_render.is_available() is (available == "True")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="server.check_renderer: with LDRAW_MCP_DISABLE=1 and both pieces "
-    "found it reports 'available: False' and gives no reason, though its job "
-    "is to say why not",
-)
 def test_check_renderer_says_why_when_the_disable_switch_is_the_reason(monkeypatch):
     monkeypatch.setenv("LDRAW_MCP_BLENDER", sys.executable)
     monkeypatch.setenv("LDRAW_LIBRARY_PATH", str(FIXTURE_LIBRARY))

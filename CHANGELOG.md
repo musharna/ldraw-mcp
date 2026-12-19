@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **`check_renderer` says when `LDRAW_MCP_DISABLE=1` is why rendering is
+  off.** With the switch set it reported `available: False` beside a found
+  Blender and a found library and gave no reason. The verdict line now reads
+  `available: False (rendering is disabled by LDRAW_MCP_DISABLE=1; unset it
+  to render)` whenever the switch is on; the report keeps its three lines.
+- **`ldraw-mcp --help` prints usage, and an unknown flag exits 2.** The
+  server read no arguments: `--help` printed nothing and started the stdio
+  server, which waits on a terminal for JSON-RPC, and a mistyped flag was
+  ignored. The server still takes no options.
 - **The render tools follow a library that lies inside the model's folder.**
   A model in your home folder with the library at `~/.ldraw` had every part
   the importer found in the library checked as if it were a file beside the

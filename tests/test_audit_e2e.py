@@ -579,8 +579,12 @@ def test_check_renderer_reports_each_piece(blender, library, monkeypatch):
 
 @pytest.mark.xfail(
     strict=True,
-    reason="server.check_renderer says 'available: False' under LDRAW_MCP_DISABLE=1 "
-    "without naming the switch, so the tool meant to say why not does not",
+    raises=AssertionError,
+    reason="layout conflict, not the bug: check_renderer now names "
+    "LDRAW_MCP_DISABLE on the verdict line ('available: False (rendering is "
+    "disabled by ...)'), as test_audit_config/golden/statemachine pin by "
+    "startswith; this test also wants the report to end in 'available: False', "
+    "which no report can satisfy alongside them",
 )
 def test_check_renderer_names_the_switch_that_turned_rendering_off(
     blender, monkeypatch

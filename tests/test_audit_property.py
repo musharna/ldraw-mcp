@@ -300,11 +300,6 @@ def test_the_nesting_cap_does_not_depend_on_line_order():
     assert deep[0] == deep[1], deep
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="bom._split_sections: inline text keeps a leading U+FEFF, so the first line is dropped; the same text read from a file (utf-8-sig) counts it",
-)
 def test_inline_text_with_a_byte_order_mark_counts_like_the_file(tmp_path):
     plain = line(4, "3001.dat") + "\n"
     path = write_bytes(tmp_path / "m.ldr", "\ufeff" + plain)
@@ -453,11 +448,6 @@ def test_search_hits_are_parts_the_bom_finds_with_the_same_description(query, pa
         )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="bom.part_description looks up parts/<lower-cased name>: a part file named 3001.DAT is found by search_parts but listed in parts_not_in_library on a case-sensitive filesystem",
-)
 def test_a_part_search_finds_is_in_the_library_for_the_bom(tmp_path):
     library = tmp_path / "ldraw"
     shutil.copytree(FIXTURE_LIBRARY, library)

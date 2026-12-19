@@ -240,12 +240,6 @@ def library(tmp_path):
     bom._colours_cached.cache_clear()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="bom.bill_of_materials calls part_description once per (part, "
-    "colour) row, so a part in N colours has its library file probed and its "
-    "header opened N times instead of once",
-)
 def test_a_parts_header_is_read_once_per_part_not_once_per_colour(monkeypatch, library):
     """Rows are part x colour, but a description belongs to the part. A model
     of one part in 40 direct colours opened that part's file 40 times;

@@ -637,13 +637,6 @@ def test_the_mcp_tool_wants_exactly_one_of_path_and_ldr(monkeypatch, tmp_path):
     assert by_text.structured_content["total_parts"] == 1
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=Bug,
-    reason="bom.bill_of_materials(text=...) keeps a leading U+FEFF, so the first "
-    "line's '1' token reads as '\\ufeff1' and that part is silently not counted; "
-    "the same bytes read from a file are counted (utf-8-sig)",
-)
 def test_a_leading_byte_order_mark_counts_the_same_inline_as_on_disk(tmp_path):
     text = "﻿" + BRICK
     model = tmp_path / "m.ldr"

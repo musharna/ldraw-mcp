@@ -503,15 +503,6 @@ def _documented_script_args(script):
     return shlex.split(without_optional)
 
 
-@pytest.mark.xfail(
-    # 3.14's argparse takes "-60,120" as the option's value; the Python that
-    # Blender bundles is older, and there the documented line is refused.
-    sys.version_info < (3, 14),
-    strict=True,
-    reason="blender_script.py:6 documents `--azimuths -60,120`, which argparse "
-    "before Python 3.14 reads as an unknown option: the documented command "
-    "exits 2 with '--azimuths: expected one argument'",
-)
 def test_blender_script_documented_usage_line_parses(monkeypatch, script, capsys):
     documented = _documented_script_args(script)
     # The extraction found the usage line, not some other text.

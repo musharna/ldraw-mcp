@@ -492,13 +492,6 @@ def test_one_missing_part_looked_up_10000_times_is_listed_once(monkeypatch, tmp_
     assert len(calls) == 10_000  # the refused name never reached the importer
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "blender_script.watch_file_lookups checks `filename not in missing` on "
-        "a list, so n distinct missing names cost n**2/2 comparisons"
-    ),
-)
 def test_distinct_missing_names_are_recorded_without_comparing_each_to_all_before(
     monkeypatch, tmp_path
 ):

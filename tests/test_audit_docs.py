@@ -1265,6 +1265,7 @@ def test_setup_prints_manual_steps_when_detection_fails(home, monkeypatch, capsy
     instructions are printed"; README: Blender is not installed by setup."""
     _serve(monkeypatch, {})
     (home / ".ldraw" / "parts").mkdir(parents=True)
+    (home / ".ldraw" / "LDConfig.ldr").write_text("0 LDraw.org Configuration File\n")
     assert _setup(monkeypatch) == 1
     out = capsys.readouterr().out
     assert f"[ldraw] library already present at {home / '.ldraw'} — skipping" in out

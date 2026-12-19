@@ -14,6 +14,7 @@ from ldraw_mcp import setup_cli
 def _present(tmp_path: Path) -> Path:
     lib = tmp_path / "ldraw"
     (lib / "parts").mkdir(parents=True)
+    (lib / "LDConfig.ldr").write_text("0 LDraw.org Configuration File\n")
     return lib
 
 

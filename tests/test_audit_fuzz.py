@@ -35,7 +35,6 @@ import sys
 import tempfile
 import threading
 import zipfile
-import zlib
 from collections import Counter
 from pathlib import Path
 from unittest import mock
@@ -764,26 +763,7 @@ def test_a_damaged_archive_the_installers_recognise_is_refused_with_the_manual_s
     assert MANUAL_STEP in log
 
 
-# What zipfile raises for each member, which setup_cli does not catch.
-ESCAPES_AS = {
-    "encrypted member": RuntimeError,
-    "compression method 99": NotImplementedError,
-    "deflate stream that does not decode": zlib.error,
-}
-_ESCAPES = [
-    pytest.param(
-        damage,
-        id=damage,
-        marks=pytest.mark.xfail(
-            strict=True,
-            raises=ESCAPES_AS[damage],
-            reason="setup_cli catches only (BadZipFile, ValueError, OSError) around "
-            f"extraction; zipfile raises {ESCAPES_AS[damage].__name__} for this "
-            "member, which escapes as a traceback",
-        ),
-    )
-    for damage in DAMAGE_THAT_ESCAPES
-]
+_ESCAPES = [pytest.param(damage, id=damage) for damage in DAMAGE_THAT_ESCAPES]
 
 
 @pytest.mark.parametrize("damage", _ESCAPES)
@@ -811,12 +791,6 @@ def test_an_addon_archive_whose_member_cannot_be_read_is_a_logged_failure(
     assert MANUAL_STEP in log
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=zlib.error,
-    reason="ldraw-mcp-setup ends in a zlib.error traceback, not exit 1 with "
-    "'see messages above', when complete.zip holds a deflate stream that does not decode",
-)
 def test_setup_with_an_undecodable_library_archive_exits_1_with_its_message(tmp_path):
     def run(archive, folder):
         # A folder per run: a refused archive can leave `parts/` behind, and

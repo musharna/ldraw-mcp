@@ -870,11 +870,6 @@ def test_an_installed_library_answers_every_query_like_its_source(
     assert _tree(dest) == _tree(FIXTURE_LIBRARY)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=bom.LDrawLibraryError,
-    reason="setup_cli.install_ldraw_library calls a folder with parts/ but no LDConfig.ldr present and skips it; lookup_color/bill_of_materials refuse that library and tell the user to run ldraw-mcp-setup",
-)
 def test_a_library_setup_calls_present_answers_colour_queries(tmp_path, capsys):
     net = Network({setup_cli.LDRAW_LIBRARY_URL: LIBRARY_ZIP})
     # positive control: a fresh install answers

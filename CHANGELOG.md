@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **`ldraw-mcp-setup` installs the ImportLDraw addon into each Blender
+  version that lacks it.** One addons folder with the addon made the setup
+  skip every folder: after installing a new Blender version (or after a run
+  that failed on, or was stopped before, one version) setup printed "already
+  installed in: <the old version> — skipping", reported success, and the new
+  Blender failed every render with "ImportLDraw addon not found". The folders
+  that have it are still skipped and listed, the others are installed into,
+  and a run where every folder has it still fetches nothing. Addon folders
+  passed to `install_importldraw_addon` as an iterator are now read once, so a
+  generator is installed into and an empty one is refused like `[]`.
+- **`ldraw-mcp-setup` escapes control characters in the addon download URL it
+  prints.** The URL comes from GitHub's release API; a newline in it printed a
+  line the setup never wrote, and an escape sequence reached the terminal.
+  An ordinary URL is printed as before.
 - **The render script's documented command runs as documented.** Its usage
   line, `--azimuths -60,120`, exited 2 with `--azimuths: expected one
   argument` on the Python Blender bundles (3.11 in Blender 4.x): argparse

@@ -259,13 +259,6 @@ PACKAGE = {
 }
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=StillBroken,
-    reason="setup_cli.install_importldraw_addon: skips when ANY detected Blender "
-    "has the add-on, so a Blender version added later never gets it and setup "
-    "reports success",
-)
 def test_a_blender_version_added_after_the_first_setup_gets_the_addon(
     monkeypatch, tmp_path, capsys
 ):

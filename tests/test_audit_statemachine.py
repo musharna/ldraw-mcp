@@ -208,13 +208,6 @@ def test_a_library_extraction_that_failed_part_way_is_not_present_on_retry(
 # ---------------------------------------------------------------- setup: addon
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="setup_cli.install_importldraw_addon: the addon in ANY detected "
-    "Blender skips the install for ALL of them, so a newly added Blender "
-    "version never gets it and setup reports success",
-)
 def test_a_blender_version_added_after_the_install_gets_the_addon(
     monkeypatch, home, capsys
 ):

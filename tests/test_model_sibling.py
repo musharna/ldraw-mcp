@@ -49,11 +49,11 @@ def test_only_a_model_on_disk_follows_only_ldr_and_mpd_siblings(tmp_path):
     model = bom._Model("", "main.ldr", tmp_path)
     assert model._sibling("3001.dat") is None
     assert model._loaded_siblings == {}
-    assert model._sibling("sub.ldr") == "file:sub.ldr"
-    assert model._sibling("set.mpd") == "file:set.mpd"
+    assert model._sibling("sub.ldr") == ("sub.ldr", "sub.ldr")
+    assert model._sibling("set.mpd") == ("set.mpd", "top.ldr")
     assert model._loaded_siblings == {
-        "sub.ldr": "file:sub.ldr",
-        "set.mpd": "file:set.mpd",
+        "sub.ldr": ("sub.ldr", "sub.ldr"),
+        "set.mpd": ("set.mpd", "top.ldr"),
     }
 
     main = _write(
@@ -75,18 +75,11 @@ def test_a_sibling_in_a_sub_folder_is_found_one_segment_at_a_time(tmp_path):
     _write(tmp_path / "Wheels" / "Front Wheel.LDR", _line(16, "3002.dat"))
     model = bom._Model("", "car.ldr", tmp_path)
 
-    assert model._sibling("wheels/front wheel.ldr") == "file:wheels/front wheel.ldr"
+    wheel = ("wheels/front wheel.ldr", "wheels/front wheel.ldr")
+    assert model._sibling("wheels/front wheel.ldr") == wheel
     assert model.sections == {
-        "car.ldr": [],
-        "file:wheels/front wheel.ldr#wheels/front wheel.ldr": [
-            bom._Ref(16, "3002.dat", 1)
-        ],
-    }
-    assert model._scopes == {
-        "file:wheels/front wheel.ldr": (
-            "file:wheels/front wheel.ldr#",
-            "wheels/front wheel.ldr",
-        )
+        (None, "car.ldr"): [],
+        wheel: [bom._Ref(16, "3002.dat", 1)],
     }
 
     car = _write(tmp_path / "car.ldr", _line(4, "Wheels\\Front Wheel.ldr"))
@@ -100,7 +93,7 @@ def test_a_name_through_a_file_is_a_part_not_an_error(tmp_path):
     model = bom._Model("", "main.ldr", tmp_path)
     assert model._sibling("a.ldr/b.ldr") is None
     assert model._loaded_siblings == {"a.ldr/b.ldr": None}
-    assert model._sibling("a.ldr") == "file:a.ldr"
+    assert model._sibling("a.ldr") == ("a.ldr", "a.ldr")
 
     main = _write(tmp_path / "main.ldr", _line(4, "a.ldr/b.ldr"), _line(1, "a.ldr"))
     assert _rows(bom.bill_of_materials(path=main)) == {
@@ -119,10 +112,10 @@ def test_a_missing_sibling_is_remembered_as_none(tmp_path):
     # answer: the file is not looked for again, and the miss is still a miss.
     (tmp_path / "missing.ldr").write_text(_line(16, "3002.dat") + "\n")
     assert model._sibling("missing.ldr") is None
-    assert model._sibling("there.ldr") == "file:there.ldr"
+    assert model._sibling("there.ldr") == ("there.ldr", "there.ldr")
     assert model._loaded_siblings == {
         "missing.ldr": None,
-        "there.ldr": "file:there.ldr",
+        "there.ldr": ("there.ldr", "there.ldr"),
     }
 
     (tmp_path / "missing.ldr").unlink()
@@ -153,7 +146,7 @@ def test_a_link_out_of_the_folder_is_refused_by_its_reference_name(tmp_path):
         "reference 'sub/link.ldr' resolves outside the model's directory;"
         " refusing to follow it"
     )
-    assert model._sibling("sub/inside.ldr") == "file:sub/inside.ldr"
+    assert model._sibling("sub/inside.ldr") == ("sub/inside.ldr", "sub/inside.ldr")
 
     main = _write(models / "main.ldr", _line(4, "sub/link.ldr"))
     with pytest.raises(bom.LDrawModelError) as refused:

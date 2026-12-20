@@ -173,13 +173,6 @@ class _CountingCounter(Counter):
         super().__setitem__(key, value)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "bom._Model._count re-walks a sub-model's whole parts list for every "
-        "placement of it, so work is placements x distinct parts, not linear"
-    ),
-)
 def test_placing_a_sub_model_many_times_costs_its_parts_once_not_once_per_placement(
     monkeypatch,
 ):
@@ -219,13 +212,6 @@ def _peak_bytes(fn) -> tuple[object, int]:
 _FILLER = 2 * MIB // 3
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "bom._split_sections materialises every line (splitlines) and every "
-        "token of every line (split), so parsing peaks at ~18x the model's size"
-    ),
-)
 @pytest.mark.parametrize(
     "filler",
     [
@@ -255,13 +241,6 @@ def test_parsing_a_model_allocates_a_small_multiple_of_its_size(filler):
 LONG = 1_000_000
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "bom refusals echo the offending token whole: a 1 MB colour or "
-        "reference comes back inside a 1 MB error message"
-    ),
-)
 @pytest.mark.parametrize(
     ("line", "short_line", "short_message"),
     [

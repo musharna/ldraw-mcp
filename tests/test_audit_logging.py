@@ -552,12 +552,6 @@ ECHOES = {
 
 
 @pytest.mark.parametrize("model, message", list(ECHOES.values()), ids=list(ECHOES))
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="bom.py refusals echo a model's token whole, so one long token "
-    "makes a refusal of any size",
-)
 def test_a_refusal_quotes_a_bounded_part_of_the_model(model, message):
     """These refusals go verbatim to the calling model as the tool's text.
     Each quotes model data without a bound: a 100 000-character name gives
@@ -584,3 +578,21 @@ def test_a_refusal_quotes_a_bounded_part_of_the_model(model, message):
         text.startswith(message.split("{}")[0] + "x"), "the refusal keeps its shape"
     )
     assert len(text) <= ECHO_LIMIT, f"the refusal is {len(text)} characters"
+
+
+def test_a_cycle_names_each_sub_model_by_a_bounded_part_of_its_name():
+    """A cycle names the sub-models it goes through, and a sub-model's name is
+    model data: each is cut to its first 200 characters."""
+
+    def cycle(name: str) -> str:
+        m = "0 0 0 1 0 0 0 1 0 0 0 1"
+        text = f"0 FILE main.ldr\n1 4 {m} {name}\n0 FILE {name}\n1 16 {m} {name}\n"
+        with pytest.raises(bom.LDrawReferenceCycleError) as caught:
+            bom.bill_of_materials(text=text)
+        return str(caught.value)
+
+    # Positive control: a short name is named whole.
+    assert cycle("s.ldr") == "sub-model reference cycle: s.ldr -> s.ldr"
+    long = "s" * LONG + ".ldr"
+    cut = long[:200] + "..."
+    assert cycle(long) == f"sub-model reference cycle: {cut} -> {cut}"

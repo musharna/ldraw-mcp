@@ -239,11 +239,6 @@ def test_an_mpd_reference_cycle_message_names_the_chain():
     assert bom.bill_of_materials(text=fixed)["total_parts"] == 1
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="bom._count: a cycle (or nesting) through sibling files names internal "
-    "section keys like 'file:b.ldr#b.ldr' instead of the files",
-)
 def test_a_sibling_file_cycle_message_names_the_files_not_internal_keys(tmp_path):
     (tmp_path / "a.ldr").write_text(_line(16, "b.ldr") + "\n")
     (tmp_path / "b.ldr").write_text(_line(16, "3001.dat") + "\n")

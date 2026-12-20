@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+- **`bill_of_materials` counts a large model in time and memory that grow
+  with its size.** A sub-model placed R times was merged into its parent once
+  per placement, so R placements of a K-part sub-model cost R x K (a 290 KiB
+  model ran for seconds, a 32 MiB one for hours); it is now merged once per
+  colour it is placed in. Parsing kept every line, and every word of each
+  line, in memory at once, peaking near 18x the model's size; it now reads
+  one line at a time.
+- **Refusals from `bill_of_materials` quote at most 200 characters of the
+  model.** A colour, a reference, or a sub-model name of any length came back
+  whole in the error, so one megabyte-long token was a megabyte-long tool
+  error. Longer tokens are cut and end in `...`; shorter ones read as before.
+- **A colour field is read only as ASCII digits or `0x` and hex digits.** A
+  colour written `1_6` or in Arabic-Indic digits was read as colour 16; it is
+  now refused as `neither a code nor 0x2RRGGBB`, and `lookup_color` searches
+  for such a query by name.
+- **Sub-models of sibling files are kept apart from the model's own, and named
+  by their files.** A model section named `file:sub.ldr#sub.ldr` was
+  overwritten by the sibling file `sub.ldr`, or answered for it, and a cycle
+  through sibling files was reported in internal keys
+  (`file:b.ldr#b.ldr -> file:a.ldr#a.ldr`); it now reads `b.ldr -> a.ldr`.
+- **The 64-level nesting limit no longer depends on the order of a model's
+  lines.** A sub-model already counted at a shallow placement was not checked
+  again when placed deeper, so the same model was refused or counted
+  depending on which placement came first. It is refused either way.
+
 - **`ldraw-mcp-setup` installs the ImportLDraw addon into each Blender
   version that lacks it.** One addons folder with the addon made the setup
   skip every folder: after installing a new Blender version (or after a run

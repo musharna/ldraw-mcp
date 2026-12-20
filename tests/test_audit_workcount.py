@@ -143,12 +143,6 @@ def test_each_sibling_file_is_read_once_however_many_references_reach_it(
     }
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="bom._Model._count merges a sub-model's whole Counter once per "
-    "reference line, so R references to a sub-model of K parts cost R x K "
-    "(quadratic in model size), not lines + K",
-)
 def test_many_references_to_a_wide_submodel_cost_work_linear_in_lines(monkeypatch):
     """The module promises "quantities are summed per sub-model and multiplied
     up, never expanded instance by instance". A sub-model of K distinct parts

@@ -465,12 +465,6 @@ def test_a_library_variable_with_a_tilde_names_the_same_folder_to_setup_and_serv
 # --- bugs: no home folder -----------------------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=RuntimeError,
-    reason="ldraw-mcp-setup --ldraw-dir DIR crashes with RuntimeError when no home "
-    "folder can be found: the ~/.ldraw default is computed before args are parsed",
-)
 def test_setup_with_an_explicit_folder_needs_no_home(
     world, monkeypatch, capsys, tmp_path
 ):

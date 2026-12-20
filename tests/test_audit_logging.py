@@ -349,12 +349,6 @@ def test_a_url_from_the_release_api_cannot_write_a_line_of_its_own(
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="setup_cli.py:218 says 'no downloadable zip asset found' after "
-    "_find_addon_asset_url found one and refused it as non-https",
-)
 def test_a_refused_asset_url_is_not_reported_as_no_asset_found(
     monkeypatch, tmp_path, capsys
 ):

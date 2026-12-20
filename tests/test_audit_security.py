@@ -488,15 +488,6 @@ def _routes(which, redirect):
 
 
 @pytest.mark.parametrize("which", ["addon", "library"])
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason=(
-        "setup_cli downloads with urllib's default redirect handler, which "
-        "follows an https URL's redirect to plain http://, so the https-only "
-        "rule holds for the first hop alone"
-    ),
-)
 def test_a_download_redirected_from_https_to_http_is_not_installed(
     monkeypatch, capsys, tmp_path, which
 ):

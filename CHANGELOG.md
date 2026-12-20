@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+- **`ldraw-mcp-setup` keeps every download on https, redirects included.**
+  The library, the release query and the addon download each checked only
+  the URL they started from; urllib followed a redirect from it to plain
+  `http://`, so the archive was fetched in the clear and installed. A request
+  that leaves https is now refused (`refusing non-https URL '...'`) before it
+  is sent, and the step ends with its manual instructions. Redirects from
+  https to https, which GitHub's asset downloads use, are followed as before.
+- **`ldraw-mcp-setup --ldraw-dir ''` is refused instead of unpacking the
+  library into the current directory.** An empty value (`--ldraw-dir
+  "$UNSET"`) read as `.`; it now exits 2 with
+  `argument --ldraw-dir: an empty value names no folder`. An empty
+  `LDRAW_LIBRARY_PATH` still means unset.
+- **`ldraw-mcp-setup --ldraw-dir DIR` runs with no home folder.** The
+  `~/.ldraw` default was worked out before the options were read, so with no
+  home folder the command died in a `RuntimeError` traceback even when it was
+  told where to install. With no home folder and no `--ldraw-dir`, it now
+  exits 2 saying `~/.ldraw` names no home folder.
+- **`ldraw-mcp-setup --help` names the default it uses:**
+  `$LDRAW_LIBRARY_PATH if set, else ~/.ldraw`. It said `~/.ldraw` even when
+  the variable was set and was the folder installed into.
+- **A refused addon URL is not also reported as a release with no zip.** A
+  release whose zip URL was not https logged the refusal and then
+  `no downloadable zip asset found in the latest release`, pointing at the
+  wrong problem. Only the refusal is logged now.
+
 - **`LDRAW_MCP_BLENDER` reads a leading `~` as your home folder**, as
   `LDRAW_LIBRARY_PATH` already did. An MCP client's `env` is not run through
   a shell, so `~/blender/blender` was looked up under the server's working

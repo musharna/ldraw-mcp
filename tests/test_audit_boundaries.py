@@ -706,12 +706,6 @@ def test_a_library_path_with_a_tilde_is_the_same_folder_for_setup_and_server(
     bug_unless(found == home / "lib", f"the server answered {found!s}")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=Bug,
-    reason="ldraw-mcp-setup --ldraw-dir '' is Path('.'), so the whole library is "
-    "downloaded and unpacked into the current directory instead of being refused",
-)
 def test_an_empty_library_folder_argument_is_refused(monkeypatch, tmp_path):
     calls = _serve_library(monkeypatch)
     cwd = tmp_path / "cwd"

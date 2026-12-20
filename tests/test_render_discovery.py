@@ -94,6 +94,16 @@ def test_find_blender_returns_none_when_nothing_is_installed(home):
 # --- ldraw_library_dir ------------------------------------------------------
 
 
+def _blender_on_path(tmp_path: Path) -> str:
+    """What `which` finds: an executable file, which is_available() asks of
+    the Blender it finds."""
+    blender = tmp_path / "bin" / "blender"
+    blender.parent.mkdir()
+    blender.write_text("")
+    blender.chmod(0o755)
+    return str(blender)
+
+
 def _library(root: Path) -> Path:
     (root / "parts").mkdir(parents=True)
     return root
@@ -114,7 +124,8 @@ def test_library_dir_refuses_an_env_path_without_parts(home, tmp_path, monkeypat
     env_lib.mkdir()  # no parts/ inside
     home_lib = _library(home / ".ldraw")
     monkeypatch.setenv("LDRAW_LIBRARY_PATH", str(env_lib))
-    monkeypatch.setattr(render.shutil, "which", lambda name: "/usr/bin/blender")
+    on_path = _blender_on_path(tmp_path)
+    monkeypatch.setattr(render.shutil, "which", lambda name: on_path)
 
     with pytest.raises(render.LDrawRenderError) as info:
         render.ldraw_library_dir()
@@ -144,9 +155,10 @@ def test_library_dir_falls_back_to_dot_ldraw_under_home(home):
 
 
 @pytest.fixture
-def both_present(home, monkeypatch):
+def both_present(home, tmp_path, monkeypatch):
     _library(home / ".ldraw")
-    monkeypatch.setattr(render.shutil, "which", lambda name: "/usr/bin/blender")
+    on_path = _blender_on_path(tmp_path)
+    monkeypatch.setattr(render.shutil, "which", lambda name: on_path)
 
 
 def test_is_available_when_blender_and_library_are_both_found(both_present):

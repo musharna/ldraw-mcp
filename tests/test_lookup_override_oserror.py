@@ -76,6 +76,8 @@ def stack(monkeypatch, tmp_path):
     blender = tmp_path / "opt" / "blender"
     blender.parent.mkdir()
     blender.write_text("")
+    # Executable: is_available() asks that of the Blender it finds.
+    blender.chmod(0o755)
     library = tmp_path / "lib"
     (library / "parts").mkdir(parents=True)
     (library / "parts" / "3001.dat").write_text("0 Brick  2 x  4\n")

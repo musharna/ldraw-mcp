@@ -286,12 +286,6 @@ def test_a_library_without_ldconfig_is_refused_by_name_not_by_a_crash(
     }
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="a library with parts/ but no LDConfig.ldr is refused with 'run "
-    "ldraw-mcp-setup', and ldraw-mcp-setup skips it as already present, so "
-    "the advice never fixes it",
-)
 def test_following_the_missing_ldconfig_advice_fixes_the_library(
     env, tmp_path, monkeypatch, capsys
 ):
@@ -319,11 +313,6 @@ def test_following_the_missing_ldconfig_advice_fixes_the_library(
     assert ldraw_bom.lookup_colour("4", library)["matches"][0]["name"] == "Red"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="an LDConfig.ldr that is not UTF-8 (a truncated or corrupt download) "
-    "escapes as a bare UnicodeDecodeError naming neither the file nor the library",
-)
 def test_an_undecodable_ldconfig_is_refused_as_a_library_error(tmp_path):
     good = tmp_path / "good"
     (good / "parts").mkdir(parents=True)
@@ -422,11 +411,6 @@ def test_blender_without_the_addon_names_the_addon_in_the_failure(
     assert _call("render_ldraw_text", {"ldr": BRICK, **SMALL}) == (False, "")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="check_renderer says 'available: True' when LDRAW_MCP_BLENDER names "
-    "a directory, which every render then fails to execute",
-)
 def test_check_renderer_does_not_call_an_unexecutable_blender_available(
     env, tmp_path, monkeypatch
 ):
@@ -565,12 +549,6 @@ def test_a_release_without_a_zip_or_zipball_is_a_manual_step(env, monkeypatch, c
     assert setup_cli.install_importldraw_addon([addons]) is True
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="ldraw-mcp-setup skips the addon for every Blender when one "
-    "version's addons dir already has it, so a newly installed Blender "
-    "never gets it and setup still reports success",
-)
 def test_setup_installs_the_addon_into_a_new_blender_beside_an_old_one(
     tmp_path, monkeypatch
 ):

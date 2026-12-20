@@ -313,12 +313,6 @@ def test_a_numpy_request_within_the_budget_renders_without_a_warning(stack):
     ) == (("ValueError", BUDGET.format(2048 * 2048 * 1024 * 8)), [])
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=RuntimeWarning,
-    reason="render.py:224 multiplies numpy int32 resolution/samples in int32: "
-    "overflow RuntimeWarning instead of the budget refusal",
-)
 def test_an_int32_request_over_the_budget_is_refused_not_overflowed():
     np = pytest.importorskip("numpy")
     # Controls: the same request in Python ints is refused, and an int32
@@ -333,12 +327,6 @@ def test_an_int32_request_over_the_budget_is_refused_not_overflowed():
     assert str(int32s.value) == BUDGET.format(2048 * 2048 * 1024)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="render.py:224 int32 overflow wraps the work to 0, so Blender is "
-    "started for a request 32x over the render budget",
-)
 def test_an_int32_request_over_the_budget_never_starts_blender(stack, tmp_path):
     np = pytest.importorskip("numpy")
     model, out = str(stack["model"]), str(tmp_path / "out.png")
@@ -660,12 +648,6 @@ def _render_env(tmp_path, **plan):
     }
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="render.py:360 subprocess.run(text=True) has no encoding: "
-    "EncodingWarning on every render",
-)
 def test_render_ldraw_report_names_the_encoding_of_blenders_output(tmp_path):
     model = tmp_path / "model.ldr"
     model.write_text(BRICK, encoding="utf-8")
@@ -681,12 +663,6 @@ def test_render_ldraw_report_names_the_encoding_of_blenders_output(tmp_path):
 
 
 @ascii_locale_only
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="render.py:360 decodes Blender's output in the locale's codec: a "
-    "non-ASCII byte replaces the failure report with 'ascii' codec can't decode",
-)
 def test_a_blender_failure_is_reported_whatever_bytes_it_printed(tmp_path):
     ascii_model = tmp_path / "a" / "model.ldr"
     other_model = tmp_path / "b" / "model.ldr"

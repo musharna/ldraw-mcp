@@ -21,6 +21,178 @@
 - **`bill_of_materials` reads each part's header once.** A part in 40
   colours had its library file looked up and opened 40 times. It is now
   looked up once per part.
+- **`check_renderer` says when `LDRAW_MCP_DISABLE=1` is why rendering is
+  off.** With the switch set it reported `available: False` beside a found
+  Blender and a found library and gave no reason. The verdict line now reads
+  `available: False (rendering is disabled by LDRAW_MCP_DISABLE=1; unset it
+  to render)` whenever the switch is on; the report keeps its three lines.
+- **`ldraw-mcp --help` prints usage, and an unknown flag exits 2.** The
+  server read no arguments: `--help` printed nothing and started the stdio
+  server, which waits on a terminal for JSON-RPC, and a mistyped flag was
+  ignored. The server still takes no options.
+- **The MCP registry manifest declares `LDRAW_MCP_DISABLE`.** `server.json`
+  listed `LDRAW_MCP_BLENDER` and `LDRAW_LIBRARY_PATH` but not the switch that
+  turns rendering off, so a client configured from the registry entry had no
+  way to discover it. It is now declared, optional, beside the other two.
+- **A colour's MATERIAL clause no longer stands in for the colour's own
+  VALUE or ALPHA.** `LDConfig.ldr` describes glitter and speckle with
+  `MATERIAL GLITTER VALUE v ALPHA a ...`, and the colour table looked for
+  VALUE and ALPHA anywhere on the line, so an opaque colour with translucent
+  glitter was listed with the glitter's alpha, and a `!COLOUR` with no VALUE
+  of its own took the glitter's instead of being refused. Only the fields
+  before `MATERIAL` are the colour's now.
+- **An `LDConfig.ldr` that is not UTF-8 is refused naming the file.** A
+  corrupt or truncated download made `lookup_colour` and `bill_of_materials`
+  fail with a bare `UnicodeDecodeError` that named neither the file nor the
+  library; they now raise `LDrawLibraryError` with the file's path and the
+  decode error, as a model file that is not UTF-8 already did.
+- **A render that leaves a view or its report unreadable fails as a render
+  error.** `render_ldraw_report` let three failures out as raw Python or
+  Pillow exceptions instead of the `LDrawRenderError` its callers catch: a
+  report line nested deeper than `json` can parse escaped as
+  `RecursionError` (the MCP tools masked it as an internal error), and a view
+  PNG Blender left truncated or undecodable after exiting 0 escaped as
+  Pillow's `OSError`. Each is now refused as `LDrawRenderError` with the
+  reason. `render._stitch` also closes every view it opened, including when
+  a later view cannot be opened; it left them all open.
+- **`ldraw-mcp-setup` keeps every download on https, redirects included.**
+  The library, the release query and the addon download each checked only
+  the URL they started from; urllib followed a redirect from it to plain
+  `http://`, so the archive was fetched in the clear and installed. A request
+  that leaves https is now refused (`refusing non-https URL '...'`) before it
+  is sent, and the step ends with its manual instructions. Redirects from
+  https to https, which GitHub's asset downloads use, are followed as before.
+- **`ldraw-mcp-setup --ldraw-dir ''` is refused instead of unpacking the
+  library into the current directory.** An empty value (`--ldraw-dir
+  "$UNSET"`) read as `.`; it now exits 2 with
+  `argument --ldraw-dir: an empty value names no folder`. An empty
+  `LDRAW_LIBRARY_PATH` still means unset.
+- **`ldraw-mcp-setup --ldraw-dir DIR` runs with no home folder.** The
+  `~/.ldraw` default was worked out before the options were read, so with no
+  home folder the command died in a `RuntimeError` traceback even when it was
+  told where to install. With no home folder and no `--ldraw-dir`, it now
+  exits 2 saying `~/.ldraw` names no home folder.
+- **`ldraw-mcp-setup --help` names the default it uses:**
+  `$LDRAW_LIBRARY_PATH if set, else ~/.ldraw`. It said `~/.ldraw` even when
+  the variable was set and was the folder installed into.
+- **A refused addon URL is not also reported as a release with no zip.** A
+  release whose zip URL was not https logged the refusal and then
+  `no downloadable zip asset found in the latest release`, pointing at the
+  wrong problem. Only the refusal is logged now.
+
+- **`LDRAW_MCP_BLENDER` reads a leading `~` as your home folder**, as
+  `LDRAW_LIBRARY_PATH` already did. An MCP client's `env` is not run through
+  a shell, so `~/blender/blender` was looked up under the server's working
+  folder and refused as not existing.
+- **`check_renderer` no longer reports a Blender it cannot run as available.**
+  With `LDRAW_MCP_BLENDER` naming a directory or a file without an execute
+  bit, it said `available: True` and every render then failed with
+  `cannot execute blender`. It now says `available: False`.
+- **The render tools and queries work without a home folder.** With no
+  `HOME` and no passwd entry for the user (a container run under an
+  arbitrary uid), every lookup raised from `Path.home()` and the client saw
+  only `Error executing tool`. The places under home are now skipped, and
+  `LDRAW_MCP_BLENDER`, `PATH`, `LDRAW_LIBRARY_PATH` and `/usr/share/ldraw`
+  are still searched.
+- **An over-budget render in numpy `int32` or `int16` is refused before
+  Blender starts.** `check_render_request` multiplied resolution² × samples
+  in the caller's integer type, which wrapped to 0, so a request 32× over the
+  render budget passed and ran.
+- **A `resolution`, `samples` or `limit` past 4300 digits is refused by
+  name.** The refusal formatted the value with `str()`, which raises past
+  Python's int-to-str limit, so the caller got that limit error instead of
+  `resolution ... is outside 32..2048`.
+
+- **A render that is cancelled or times out stops Blender, launcher and all.**
+  A render the MCP client cancelled kept Blender running until it finished,
+  up to the 600 s timeout, because the tool ran in a thread cancellation
+  could not reach; the render tools now stop Blender when the call is
+  cancelled. A timeout killed only the process the render started, so a
+  Blender run through a wrapper script kept rendering, orphaned. Each render
+  now runs Blender in a process group of its own and kills the whole group
+  when it ends, however it ends. Library callers can stop a render from
+  another thread by setting `render.STOP` to a `threading.Event` and setting
+  the event.
+- **`render.render_ldraw` refuses a `timeout` that cannot bound a render
+  before Blender starts.** A string, zero, a negative number, `nan`, `inf` or
+  a value past what subprocess can wait for started Blender and then failed
+  with a raw `TypeError`, `ValueError` or `OverflowError`, or killed it at
+  once. A timeout must be a number of seconds with
+  `0 < timeout <= render.MAX_TIMEOUT` (a day); anything else is a
+  `ValueError` naming `timeout`. The MCP tools do not take a timeout.
+- **A failed render's message shows what Blender printed, as printed.**
+  Blender's output was decoded in the locale's encoding, so under an ASCII
+  locale a non-ASCII path in a traceback came back garbled, and every render
+  raised `EncodingWarning` under `-X warn_default_encoding`; it is now read
+  as UTF-8. The last lines of stdout and stderr were joined with no line
+  break between them, so a status line cut off by a crash ran into the first
+  line of the crash; each pipe now keeps its own lines.
+- **`ldraw-mcp-setup` repairs a library that has `parts/` but no
+  `LDConfig.ldr`.** Colour lookups and `bill_of_materials` refuse such a
+  library with "run `ldraw-mcp-setup`", but setup called it already present
+  and skipped it, so the advice never worked. A library now counts as present
+  only with both. A `--ldraw-dir` whose name is too long for the filesystem is
+  refused with "cannot create the library folder" on Python before 3.14
+  instead of ending in a traceback before the add-on step.
+- **`ldraw-mcp-setup` refuses an archive whose members cannot be read.** An
+  encrypted member, a compression method Python cannot read, or a deflate
+  stream that does not decode ended the setup in a traceback; each is now
+  refused with the manual step, like a bad CRC, and the setup exits 1.
+- **`ldraw-mcp-setup` streams each archive member to disk**, so its memory no
+  longer grows with the largest decompressed member, and **`--force` keeps an
+  existing file until its replacement has read back whole**: a damaged
+  download used to truncate a working library's part to 0 bytes.
+- **`bill_of_materials` counts a large model in time and memory that grow
+  with its size.** A sub-model placed R times was merged into its parent once
+  per placement, so R placements of a K-part sub-model cost R x K (a 290 KiB
+  model ran for seconds, a 32 MiB one for hours); it is now merged once per
+  colour it is placed in. Parsing kept every line, and every word of each
+  line, in memory at once, peaking near 18x the model's size; it now reads
+  one line at a time.
+- **Refusals from `bill_of_materials` quote at most 200 characters of the
+  model.** A colour, a reference, or a sub-model name of any length came back
+  whole in the error, so one megabyte-long token was a megabyte-long tool
+  error. Longer tokens are cut and end in `...`; shorter ones read as before.
+- **A colour field is read only as ASCII digits or `0x` and hex digits.** A
+  colour written `1_6` or in Arabic-Indic digits was read as colour 16; it is
+  now refused as `neither a code nor 0x2RRGGBB`, and `lookup_color` searches
+  for such a query by name.
+- **Sub-models of sibling files are kept apart from the model's own, and named
+  by their files.** A model section named `file:sub.ldr#sub.ldr` was
+  overwritten by the sibling file `sub.ldr`, or answered for it, and a cycle
+  through sibling files was reported in internal keys
+  (`file:b.ldr#b.ldr -> file:a.ldr#a.ldr`); it now reads `b.ldr -> a.ldr`.
+- **The 64-level nesting limit no longer depends on the order of a model's
+  lines.** A sub-model already counted at a shallow placement was not checked
+  again when placed deeper, so the same model was refused or counted
+  depending on which placement came first. It is refused either way.
+
+- **`ldraw-mcp-setup` installs the ImportLDraw addon into each Blender
+  version that lacks it.** One addons folder with the addon made the setup
+  skip every folder: after installing a new Blender version (or after a run
+  that failed on, or was stopped before, one version) setup printed "already
+  installed in: <the old version> — skipping", reported success, and the new
+  Blender failed every render with "ImportLDraw addon not found". The folders
+  that have it are still skipped and listed, the others are installed into,
+  and a run where every folder has it still fetches nothing. Addon folders
+  passed to `install_importldraw_addon` as an iterator are now read once, so a
+  generator is installed into and an empty one is refused like `[]`.
+- **`ldraw-mcp-setup` escapes control characters in the addon download URL it
+  prints.** The URL comes from GitHub's release API; a newline in it printed a
+  line the setup never wrote, and an escape sequence reached the terminal.
+  An ordinary URL is printed as before.
+- **The render script's documented command runs as documented.** Its usage
+  line, `--azimuths -60,120`, exited 2 with `--azimuths: expected one
+  argument` on the Python Blender bundles (3.11 in Blender 4.x): argparse
+  before 3.14 takes `-60,120` for an unknown option. The script now reads a
+  word that starts with a dash and a digit as a value, as 3.14 does.
+  `render_ldraw` always sent `--azimuths=...` and is unaffected.
+- **A model that names many distinct missing or refused files no longer
+  stalls the render.** The script remembered each missing (and refused) name
+  in a list and scanned it on every lookup, so the work grew with the square
+  of the names: a 32 MiB model's ~600,000 names would spend the whole 600 s
+  render timeout there. Each name is now checked against a set; the report
+  lists the same names in the same order.
 - **The render tools follow a library that lies inside the model's folder.**
   A model in your home folder with the library at `~/.ldraw` had every part
   the importer found in the library checked as if it were a file beside the

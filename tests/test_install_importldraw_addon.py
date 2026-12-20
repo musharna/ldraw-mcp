@@ -380,3 +380,72 @@ def test_a_package_root_without_init_py_fails_and_names_the_missing_file(
     other = tmp_path / "other"
     assert _install([other]) is True
     assert _tree(other) == _under("io_scene_importldraw", PACKAGE_TREE)
+
+
+def test_a_folder_that_has_the_addon_is_skipped_and_one_that_lacks_it_is_installed(
+    monkeypatch, tmp_path, capsys
+):
+    """2026-12-19 fix wave: the skip was all-or-nothing, so one folder with the
+    addon made the run skip every other folder too. Now each folder is decided
+    on its own, and the log says which was skipped and which installed."""
+    old, new = tmp_path / "4.1" / "addons", tmp_path / "4.2" / "addons"
+    (old / "io_scene_importldraw").mkdir(parents=True)
+    (old / "io_scene_importldraw" / "__init__.py").write_text("old\n")
+    net = _Net(monkeypatch, archive=_zip(RELEASE_ZIP))
+
+    assert _install([old, new]) is True
+    assert capsys.readouterr().out == (
+        f"[addon] io_scene_importldraw already installed in: {old}"
+        " — skipping (use --force to reinstall)\n"
+        + QUERYING
+        + DOWNLOADING
+        + f"[addon] installing into {new / 'io_scene_importldraw'}\n"
+        + INSTALLED
+    )
+    assert net.urls() == [API, ASSET]
+    assert _tree(new) == _under("io_scene_importldraw", PACKAGE_TREE)
+    # The folder that had it is left as it was, not overwritten.
+    assert _tree(old) == {
+        "io_scene_importldraw": None,
+        "io_scene_importldraw/__init__.py": "old\n",
+    }
+
+    # Positive control, same test: now both have it, so nothing is fetched.
+    assert _install([old, new]) is True
+    assert capsys.readouterr().out == (
+        f"[addon] io_scene_importldraw already installed in: {old}, {new}"
+        " — skipping (use --force to reinstall)\n"
+    )
+    assert net.urls() == [API, ASSET]
+
+
+def test_the_asset_url_is_logged_with_its_control_characters_escaped(
+    monkeypatch, tmp_path, capsys
+):
+    """2026-12-19 fix wave: the URL comes from the release API and was printed
+    raw in "[addon] downloading ...": a newline in it printed a line of the
+    setup's own, and an escape sequence reached the terminal."""
+    # Positive control: printable text, non-ASCII included, is printed as is.
+    plain = "https://example.invalid/façade.zip"
+    _Net(
+        monkeypatch,
+        release={"assets": [{"name": "a.zip", "browser_download_url": plain}]},
+        download_error=urllib.error.URLError("offline"),
+    )
+    assert _install([tmp_path / "a"]) is False
+    assert f"[addon] downloading {plain} ...\n" in capsys.readouterr().out
+
+    forged = "https://example.invalid/a.zip\n[addon] installed.\x1b[2K\x07"
+    _Net(
+        monkeypatch,
+        release={"assets": [{"name": "a.zip", "browser_download_url": forged}]},
+        download_error=urllib.error.URLError("offline"),
+    )
+    assert _install([tmp_path / "b"]) is False
+    out = capsys.readouterr().out
+    assert (
+        "[addon] downloading https://example.invalid/a.zip\\n[addon] installed."
+        "\\x1b[2K\\x07 ...\n"
+    ) in out
+    assert "[addon] installed." not in out.splitlines()
+    assert "\x1b" not in out and "\x07" not in out

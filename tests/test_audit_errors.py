@@ -51,8 +51,8 @@ COMPLETE = (
 # archive is refused with a manual step and `ldraw-mcp-setup` exits 1. Reading
 # a member can raise three other things that zipfile documents: RuntimeError
 # for an encrypted member, NotImplementedError for a compression method it
-# lacks, and zlib.error for a deflate stream that does not decode. None is
-# caught, so each escapes `main()` as a traceback, with no manual step.
+# lacks, and zlib.error for a deflate stream that does not decode. Each must
+# be refused like a bad CRC, not escape `main()` as a traceback.
 
 MEMBER_BODY = b"0 Brick  2 x  4\n" * 64
 _LOCAL = b"PK\x03\x04"
@@ -129,15 +129,6 @@ def _decoder_words(data, name, expected_type):
     return str(caught.value)
 
 
-def _leak(kind, raised):
-    return pytest.mark.xfail(
-        strict=True,
-        raises=raised,
-        reason=f"setup_cli: a {kind} zip member escapes the archive handler as "
-        f"{raised.__module__}.{raised.__name__}, a traceback instead of a refusal",
-    )
-
-
 def _cases(installer):
     """(break, the type zipfile raises) per broken archive, xfail where it leaks."""
     return [
@@ -146,19 +137,16 @@ def _cases(installer):
             _encrypted,
             RuntimeError,
             id=f"{installer}-encrypted",
-            marks=_leak("encrypted", RuntimeError),
         ),
         pytest.param(
             _unsupported_method,
             NotImplementedError,
             id=f"{installer}-unsupported-method",
-            marks=_leak("compression-method-99", NotImplementedError),
         ),
         pytest.param(
             _corrupt_deflate,
             zlib.error,
             id=f"{installer}-corrupt-deflate",
-            marks=_leak("corrupt-deflate", zlib.error),
         ),
     ]
 
@@ -314,12 +302,6 @@ def _expected(entry, library):
     }
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=UnicodeDecodeError,
-    reason="bom._colours_cached: a non-UTF-8 LDConfig.ldr leaks a bare "
-    "UnicodeDecodeError that does not name the file",
-)
 @pytest.mark.parametrize(
     "entry", [_lookup, _bill], ids=["lookup_colour", "bill_of_materials"]
 )

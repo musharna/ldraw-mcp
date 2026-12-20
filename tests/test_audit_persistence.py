@@ -201,13 +201,6 @@ def test_a_library_install_that_failed_part_way_is_not_taken_as_installed(
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=StillBroken,
-    reason="setup_cli.install_ldraw_library: --force opens each existing file "
-    "for writing before its new bytes pass the CRC check, so a damaged download "
-    "truncates a working library's part to 0 bytes",
-)
 def test_a_forced_reinstall_that_fails_leaves_the_existing_files_intact(
     monkeypatch, tmp_path, capsys
 ):
@@ -259,13 +252,6 @@ PACKAGE = {
 }
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=StillBroken,
-    reason="setup_cli.install_importldraw_addon: skips when ANY detected Blender "
-    "has the add-on, so a Blender version added later never gets it and setup "
-    "reports success",
-)
 def test_a_blender_version_added_after_the_first_setup_gets_the_addon(
     monkeypatch, tmp_path, capsys
 ):
@@ -560,13 +546,6 @@ def _stand_in(monkeypatch, tmp_path, views):
     monkeypatch.setenv("LDRAW_LIBRARY_PATH", str(library))
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=StillBroken,
-    reason="render.render_ldraw_report: a view PNG Blender left truncated (exit 0, "
-    "e.g. a full disk) escapes from _frame_spread as PIL's OSError 'image file is "
-    "truncated', not the LDrawRenderError its callers are told to catch",
-)
 def test_a_truncated_view_from_blender_is_a_render_error(monkeypatch, tmp_path):
     model = tmp_path / "brick.ldr"
     model.write_text(_line(4, "3001.dat") + "\n", encoding="utf-8")

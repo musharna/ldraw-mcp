@@ -229,12 +229,6 @@ def test_a_fraction_azimuth_is_refused_or_reaches_the_render_script_as_its_value
     ],
     ids=["int32", "int16"],
 )
-@pytest.mark.xfail(
-    strict=True,
-    reason="check_render_request multiplies resolution^2 x samples in the "
-    "caller's integer type, so numpy int32/int16 values it accepts as "
-    "integers wrap to 0 and an over-budget render starts Blender",
-)
 def test_a_fixed_width_integer_request_over_the_budget_is_refused_before_blender(
     stage, dtype, resolution, samples, work
 ):
@@ -411,12 +405,6 @@ def test_codes_one_past_the_direct_range_are_unknown_not_direct(code):
     "token",
     ["1_6", "١٦", "0x2_FF_00_00"],
     ids=["underscore", "arabic-indic-digits", "hex-underscores"],
-)
-@pytest.mark.xfail(
-    strict=True,
-    reason="parse_colour_code uses int(), which also takes digit-group "
-    "underscores and non-ASCII digits, so '1_6' or Arabic-Indic '16' is read "
-    "as colour 16 instead of refused as neither a code nor 0x2RRGGBB",
 )
 def test_a_colour_token_outside_the_ldraw_grammar_is_refused_by_name(token):
     # Positive controls: a decimal code and a direct colour are read, and a

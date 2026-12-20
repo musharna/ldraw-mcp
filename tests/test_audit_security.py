@@ -268,16 +268,6 @@ def test_inline_model_text_is_written_only_to_a_private_folder_that_is_removed(
     assert not seen["model_dir"].exists()
 
 
-@pytest.mark.xfail(
-    NESTED_RAISES,
-    strict=True,
-    raises=RecursionError,
-    reason=(
-        "render._read_report json.loads Blender's report line unguarded: a "
-        "deeply nested line raises RecursionError, not LDrawRenderError, and "
-        "the server masks it as a crash"
-    ),
-)
 def test_a_deeply_nested_report_line_is_refused_as_a_render_error(spy, tmp_path):
     model = tmp_path / "brick.ldr"
     model.write_text(BRICK)
@@ -335,15 +325,6 @@ def _fake_urlopen(monkeypatch, release):
     return calls
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason=(
-        "setup_cli logs the https asset URL from the release API raw "
-        "('[addon] downloading {url}'), so a newline forges log lines and "
-        "ANSI escapes reach the terminal"
-    ),
-)
 def test_an_asset_url_from_the_api_cannot_write_raw_lines_to_the_terminal(
     monkeypatch, capsys, tmp_path
 ):
@@ -497,15 +478,6 @@ def _routes(which, redirect):
 
 
 @pytest.mark.parametrize("which", ["addon", "library"])
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason=(
-        "setup_cli downloads with urllib's default redirect handler, which "
-        "follows an https URL's redirect to plain http://, so the https-only "
-        "rule holds for the first hop alone"
-    ),
-)
 def test_a_download_redirected_from_https_to_http_is_not_installed(
     monkeypatch, capsys, tmp_path, which
 ):

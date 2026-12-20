@@ -320,35 +320,7 @@ def stub_blender(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize(
     "timeout",
-    [
-        pytest.param(
-            "600",
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=TypeError,
-                reason="timeout is never checked: a str starts Blender, then "
-                "subprocess leaks a raw TypeError and kills it",
-            ),
-        ),
-        pytest.param(
-            0,
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=render.LDrawRenderError,
-                reason="timeout is never checked: 0 starts and kills Blender "
-                "and reports 'blender render timed out after 0s'",
-            ),
-        ),
-        pytest.param(
-            -1,
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=render.LDrawRenderError,
-                reason="timeout is never checked: -1 starts and kills Blender "
-                "and reports 'blender render timed out after -1s'",
-            ),
-        ),
-    ],
+    ["600", 0, -1],
 )
 def test_a_timeout_that_cannot_bound_a_render_is_refused_before_blender(
     stub_blender, timeout
@@ -375,24 +347,8 @@ def test_a_timeout_that_cannot_bound_a_render_is_refused_before_blender(
 @pytest.mark.parametrize(
     "kind",
     [
-        pytest.param(
-            "one-folder generator",
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="install_importldraw_addon's `already` scan consumes an "
-                "iterator, so the install loop runs zero times and returns True",
-            ),
-        ),
-        pytest.param(
-            "empty iterator",
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="an empty iterator is truthy: the 'no addons directory' "
-                "refusal is skipped, the addon downloaded, nothing installed, True",
-            ),
-        ),
+        pytest.param("one-folder generator"),
+        pytest.param("empty iterator"),
     ],
 )
 def test_addon_folders_given_as_an_iterator_are_installed_into_or_refused(
@@ -462,12 +418,6 @@ def test_a_library_path_with_a_tilde_names_the_same_folder_to_setup_and_server(
     assert found == home / "ldraw"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="ldraw-mcp-setup --ldraw-dir '' is Path('') = '.', so the library is "
-    "extracted into the working directory and setup reports complete",
-)
 def test_an_empty_library_folder_argument_does_not_extract_into_the_cwd(
     monkeypatch, tmp_path, capsys
 ):

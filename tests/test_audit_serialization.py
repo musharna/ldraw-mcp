@@ -5,7 +5,8 @@ owns both:
 
 - MCP JSON: the dicts `bill_of_materials`, `lookup_color` and `search_parts`
   return, read back by a real MCP client from both the structured result and
-  the JSON text block, with None, unicode and direct-colour ints in them;
+  the JSON text block, with None, unicode and direct-colour ints in them
+  (the parts list also over a real stdio pipe to `python -m ldraw_mcp.server`);
 - LDraw model text: a file on disk (BOM, CRLF, lone CR) against the same model
   given inline, and the line rule against the importer's `readlines()`;
 - Blender's command line: `render_ldraw_report` builds argv, the real
@@ -38,6 +39,7 @@ import numpy
 import pytest
 from blender_fake import FakeBlender, obj
 from mcp.client import Client
+from mcp.client.stdio import StdioServerParameters
 
 from ldraw_mcp import bom, render, server
 
@@ -54,12 +56,40 @@ def _line(colour: str, name: str) -> str:
     return f"1 {colour} 0 0 0 1 0 0 0 1 0 0 0 1 {name}"
 
 
-def _call(tool: str, args: dict):
+def _stdio_server() -> StdioServerParameters:
+    """`python -m ldraw_mcp.server` as a real child process. `Client(server.mcp)`
+    dispatches in process with no JSON-RPC framing, so only this transport
+    serializes the structured result the way a real client receives it."""
+    env = {
+        "PATH": os.environ.get("PATH", ""),
+        "HOME": os.environ.get("HOME", ""),
+        "LDRAW_LIBRARY_PATH": os.environ["LDRAW_LIBRARY_PATH"],
+        "LDRAW_MCP_DISABLE": "1",
+    }
+    return StdioServerParameters(
+        command=sys.executable, args=["-m", "ldraw_mcp.server"], env=env
+    )
+
+
+def _call(tool: str, args: dict, transport: str = "memory"):
+    assert transport in ("memory", "stdio"), transport
+    target = server.mcp if transport == "memory" else _stdio_server()
+
     async def go():
-        async with Client(server.mcp) as client:
+        async with Client(target) as client:
             return await client.call_tool(tool, args)
 
     return asyncio.run(go())
+
+
+def _typed(value):
+    """`value` with every scalar paired with its type, so that `==` tells
+    False from 0 and True from 1, which plain JSON-document equality does not."""
+    if isinstance(value, dict):
+        return {key: _typed(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_typed(item) for item in value]
+    return (type(value), value)
 
 
 def _texts(result) -> list[str]:
@@ -139,8 +169,9 @@ ROWS_WITH_LIBRARY = [
 ]
 
 
-def test_bill_of_materials_survives_the_mcp_json_wire_exactly(library):
-    result = _call("bill_of_materials", {"ldr": MODEL})
+@pytest.mark.parametrize("transport", ["memory", "stdio"])
+def test_bill_of_materials_survives_the_mcp_json_wire_exactly(library, transport):
+    result = _call("bill_of_materials", {"ldr": MODEL}, transport)
 
     assert not result.is_error
     expected = {
@@ -152,17 +183,22 @@ def test_bill_of_materials_survives_the_mcp_json_wire_exactly(library):
         "parts_not_in_library": ["brïque 日本.dat"],
     }
     # The JSON text block and the structured result carry the same document,
-    # and it is the direct call's, value for value: None as null, not "None".
+    # and it is the direct call's, value for value and type for type: every
+    # None an explicit null (not dropped, not "None"), every False `false`
+    # (not 0). The text's whitespace is the SDK's choice and is not asserted:
+    # mcp <= 2.3 indented it, mcp 2.4 sends it compact.
     (text,) = _texts(result)
-    assert json.loads(text) == expected
-    assert result.structured_content == expected
+    assert _typed(json.loads(text)) == _typed(expected)
+    assert _typed(result.structured_content) == _typed(expected)
     assert bom.bill_of_materials(text=MODEL, library=library) == expected
-    assert '"description": null' in text
-    assert '"in_library": false' in text
 
     # Negative control in the same test: a model the parser refuses comes
     # back as a refusal naming the line, not as a document.
-    bad = _call("bill_of_materials", {"ldr": "1 red 0 0 0 1 0 0 0 1 0 0 0 1 x.dat\n"})
+    bad = _call(
+        "bill_of_materials",
+        {"ldr": "1 red 0 0 0 1 0 0 0 1 0 0 0 1 x.dat\n"},
+        transport,
+    )
     assert bad.is_error
     assert _texts(bad) == [
         (
@@ -448,9 +484,11 @@ def blender_in_process(monkeypatch, tmp_path, library):
         seen["references"], seen["found"] = list(references), dict(found or {})
 
     def run(cmd, **kwargs):
+        # The render's own process group: a pid, so its type is what is pinned.
+        assert isinstance(kwargs.pop("process_group"), int)
         assert kwargs == {
             "capture_output": True,
-            "text": True,
+            "encoding": "utf-8",
             "errors": "replace",
             "timeout": 600,
             "check": False,

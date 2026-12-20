@@ -368,6 +368,8 @@ def test_the_blender_lookup_and_the_switch_follow_the_environment(
 def test_check_renderer_reports_the_environment_as_it_is_now(tmp_path, monkeypatch):
     blender = tmp_path / "blender"
     blender.write_text("")
+    # Executable: is_available() asks that of the Blender it finds.
+    blender.chmod(0o755)
     library = _library(tmp_path / "lib")
     monkeypatch.setenv("LDRAW_MCP_BLENDER", str(blender))
     monkeypatch.setenv("LDRAW_LIBRARY_PATH", str(tmp_path / "nothing"))

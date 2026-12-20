@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **The render script's documented command runs as documented.** Its usage
+  line, `--azimuths -60,120`, exited 2 with `--azimuths: expected one
+  argument` on the Python Blender bundles (3.11 in Blender 4.x): argparse
+  before 3.14 takes `-60,120` for an unknown option. The script now reads a
+  word that starts with a dash and a digit as a value, as 3.14 does.
+  `render_ldraw` always sent `--azimuths=...` and is unaffected.
+- **A model that names many distinct missing or refused files no longer
+  stalls the render.** The script remembered each missing (and refused) name
+  in a list and scanned it on every lookup, so the work grew with the square
+  of the names: a 32 MiB model's ~600,000 names would spend the whole 600 s
+  render timeout there. Each name is now checked against a set; the report
+  lists the same names in the same order.
 - **The render tools follow a library that lies inside the model's folder.**
   A model in your home folder with the library at `~/.ldraw` had every part
   the importer found in the library checked as if it were a file beside the

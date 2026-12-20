@@ -505,26 +505,8 @@ class _CountingName(str):
 @pytest.mark.parametrize(
     "which",
     [
-        pytest.param(
-            "missing",
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="blender_script.watch_file_lookups keeps `missing` in a "
-                "list and tests `filename not in missing` on every lookup, so N "
-                "distinct missing names cost N^2/2 comparisons",
-            ),
-        ),
-        pytest.param(
-            "refused",
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="blender_script.watch_file_lookups keeps `refused` in a "
-                "list and tests `str(exc) not in refused` on every refusal, so N "
-                "distinct refused names cost N^2/2 comparisons",
-            ),
-        ),
+        pytest.param("missing"),
+        pytest.param("refused"),
     ],
 )
 def test_the_lookup_hook_does_work_linear_in_the_names_looked_up(

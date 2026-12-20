@@ -302,12 +302,6 @@ def _expected(entry, library):
     }
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=UnicodeDecodeError,
-    reason="bom._colours_cached: a non-UTF-8 LDConfig.ldr leaks a bare "
-    "UnicodeDecodeError that does not name the file",
-)
 @pytest.mark.parametrize(
     "entry", [_lookup, _bill], ids=["lookup_colour", "bill_of_materials"]
 )

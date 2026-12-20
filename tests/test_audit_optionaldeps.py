@@ -313,11 +313,6 @@ def test_following_the_missing_ldconfig_advice_fixes_the_library(
     assert ldraw_bom.lookup_colour("4", library)["matches"][0]["name"] == "Red"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="an LDConfig.ldr that is not UTF-8 (a truncated or corrupt download) "
-    "escapes as a bare UnicodeDecodeError naming neither the file nor the library",
-)
 def test_an_undecodable_ldconfig_is_refused_as_a_library_error(tmp_path):
     good = tmp_path / "good"
     (good / "parts").mkdir(parents=True)

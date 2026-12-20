@@ -286,12 +286,6 @@ def test_a_library_without_ldconfig_is_refused_by_name_not_by_a_crash(
     }
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="a library with parts/ but no LDConfig.ldr is refused with 'run "
-    "ldraw-mcp-setup', and ldraw-mcp-setup skips it as already present, so "
-    "the advice never fixes it",
-)
 def test_following_the_missing_ldconfig_advice_fixes_the_library(
     env, tmp_path, monkeypatch, capsys
 ):

@@ -550,13 +550,6 @@ def test_a_2000_member_library_installs_whole_and_one_bad_member_last_writes_not
 BIG = 32 * MIB
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "setup_cli.install_ldraw_library writes each zip member with "
-        "dst.write(src.read()), holding the whole decompressed member in memory"
-    ),
-)
 def test_the_library_installer_streams_a_large_member_instead_of_holding_it(
     monkeypatch, tmp_path, capsys
 ):
@@ -581,13 +574,6 @@ def test_the_library_installer_streams_a_large_member_instead_of_holding_it(
     assert peak <= 8 * MIB
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "setup_cli.install_importldraw_addon writes each zip member with "
-        "out.write(src.read()), holding the whole decompressed member in memory"
-    ),
-)
 def test_the_addon_installer_streams_a_large_member_instead_of_holding_it(
     monkeypatch, tmp_path, capsys
 ):

@@ -1127,6 +1127,7 @@ def test_an_installed_library_is_skipped_without_a_download(
     )
     present = tmp_path / "present"
     (present / "parts").mkdir(parents=True)
+    (present / "LDConfig.ldr").write_text("0 LDraw.org Configuration File\n")
     assert setup_cli.install_ldraw_library(present) is True
     assert (
         capsys.readouterr().out

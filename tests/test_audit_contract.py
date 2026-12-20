@@ -428,9 +428,12 @@ def test_check_renderer_reports_a_missing_importldraw_addon(
 
 @pytest.mark.xfail(
     strict=True,
-    raises=ContractDefect,
-    reason="check_renderer with LDRAW_MCP_DISABLE=1 says available: False "
-    "beside two found pieces and never says why",
+    raises=AssertionError,
+    reason="layout conflict, not the bug: check_renderer now names "
+    "LDRAW_MCP_DISABLE on the verdict line ('available: False (rendering is "
+    "disabled by ...)'), as test_audit_config/golden/statemachine pin by "
+    "startswith; this test also wants the last line to be exactly "
+    "'available: False', which no report can satisfy alongside them",
 )
 def test_check_renderer_says_why_when_the_disable_switch_is_set(
     home, monkeypatch, tmp_path

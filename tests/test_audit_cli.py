@@ -420,12 +420,6 @@ def test_server_answers_initialize_over_stdio_with_its_name_and_version(home):
     assert '"result"' not in out
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="server.py:259 main() never parses argv: `ldraw-mcp --help` prints "
-    "nothing and starts the stdio server (blocks on a terminal), and an unknown "
-    "flag exits 0",
-)
 def test_server_help_prints_usage_and_an_unknown_flag_exits_2(home):
     # Positive control first: with no arguments it is the stdio server.
     assert _initialize_reply(home)["result"]["serverInfo"]["name"] == "ldraw"

@@ -154,7 +154,8 @@ def test_the_disable_switch_wins_over_overrides_that_name_nothing(world, monkeyp
     assert _report() == (
         f"blender: REFUSED: {blender_refused}\n"
         f"ldraw library: REFUSED: {library_refused}\n"
-        "available: False"
+        "available: False (rendering is disabled by LDRAW_MCP_DISABLE=1; unset it "
+        "to render)"
     )
 
 
@@ -499,12 +500,6 @@ def test_check_renderer_reports_without_a_home_folder(world, monkeypatch):
 # --- bugs: check_renderer's diagnosis ----------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="with LDRAW_MCP_DISABLE=1 check_renderer says 'available: False' beside "
-    "two found pieces and never says why",
-)
 def test_check_renderer_names_the_disable_switch_when_it_is_the_reason(
     world, monkeypatch
 ):

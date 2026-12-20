@@ -408,7 +408,8 @@ def test_disable_switch_reports_unavailable_and_renders_refuse(blender, monkeypa
 
     monkeypatch.setenv("LDRAW_MCP_DISABLE", "1")
     assert _text(_call("check_renderer", {})) == (
-        f"blender: {blender.path}\nldraw library: {LIBRARY}\navailable: False"
+        f"blender: {blender.path}\nldraw library: {LIBRARY}\navailable: False "
+        "(rendering is disabled by LDRAW_MCP_DISABLE=1; unset it to render)"
     )
     message = "rendering is disabled (LDRAW_MCP_DISABLE=1); unset it to render"
     assert _text(_call("render_ldraw_text", {"ldr": BRICK})) == _refusal(

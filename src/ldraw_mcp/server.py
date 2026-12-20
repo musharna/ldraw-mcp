@@ -23,6 +23,7 @@ Requirements (see README.md):
   Run `ldraw-mcp-setup` to install the library + addon.
 """
 
+import argparse
 import tempfile
 import threading
 from functools import wraps
@@ -163,11 +164,17 @@ def check_renderer() -> str:
             found[piece] = lookup()
         except (ldraw_render.LDrawRenderError, OSError) as exc:
             found[piece], refused = f"REFUSED: {exc}", True
+    # is_available() repeats both lookups, so it would raise the refusal.
+    verdict = f"available: {False if refused else ldraw_render.is_available()}"
+    # The switch turns rendering off whatever the two lines above say, and is
+    # on neither of them: without it named here, two found pieces sat beside
+    # `available: False` with no reason given.
+    if ldraw_render._disabled():
+        verdict += " (rendering is disabled by LDRAW_MCP_DISABLE=1; unset it to render)"
     lines = [
         f"blender: {found['blender'] or 'NOT FOUND (install Blender or set LDRAW_MCP_BLENDER)'}",
         f"ldraw library: {found['library'] or 'NOT FOUND (run ldraw-mcp-setup or set LDRAW_LIBRARY_PATH)'}",
-        # is_available() repeats both lookups, so it would raise the refusal.
-        f"available: {False if refused else ldraw_render.is_available()}",
+        verdict,
     ]
     return "\n".join(lines)
 
@@ -328,6 +335,15 @@ def search_parts(query: str, limit: int = 50) -> dict[str, Any]:
 
 
 def main() -> None:
+    # Parsed before the server starts: unparsed, `--help` printed nothing and
+    # started the stdio server (which waits on a terminal for JSON-RPC), and a
+    # mistyped flag was ignored with exit 0.
+    argparse.ArgumentParser(
+        prog="ldraw-mcp",
+        description="Run the ldraw MCP server over stdio. It takes no options; "
+        "configure it with LDRAW_MCP_BLENDER, LDRAW_LIBRARY_PATH and "
+        "LDRAW_MCP_DISABLE.",
+    ).parse_args()
     mcp.run()
 
 

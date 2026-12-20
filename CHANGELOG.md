@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **`check_renderer` says when `LDRAW_MCP_DISABLE=1` is why rendering is
+  off.** With the switch set it reported `available: False` beside a found
+  Blender and a found library and gave no reason. The verdict line now reads
+  `available: False (rendering is disabled by LDRAW_MCP_DISABLE=1; unset it
+  to render)` whenever the switch is on; the report keeps its three lines.
+- **`ldraw-mcp --help` prints usage, and an unknown flag exits 2.** The
+  server read no arguments: `--help` printed nothing and started the stdio
+  server, which waits on a terminal for JSON-RPC, and a mistyped flag was
+  ignored. The server still takes no options.
 - **The MCP registry manifest declares `LDRAW_MCP_DISABLE`.** `server.json`
   listed `LDRAW_MCP_BLENDER` and `LDRAW_LIBRARY_PATH` but not the switch that
   turns rendering off, so a client configured from the registry entry had no

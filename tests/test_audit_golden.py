@@ -438,11 +438,6 @@ def test_check_renderer_reports_each_piece_on_its_own_line(monkeypatch, stack):
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="server.check_renderer: with LDRAW_MCP_DISABLE=1 it reports "
-    "'available: False' beside two healthy lines and never says why",
-)
 def test_check_renderer_says_why_when_rendering_is_switched_off(monkeypatch, stack):
     healthy = f"blender: {stack}\nldraw library: {LIBRARY}"
     assert _renderer_report() == healthy + "\navailable: True"

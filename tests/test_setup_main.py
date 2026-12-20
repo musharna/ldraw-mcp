@@ -22,7 +22,7 @@ Install the LDraw parts library and ImportLDraw Blender addon.
 options:
   -h, --help            show this help message and exit
   --ldraw-dir LDRAW_DIR
-                        Where to install the LDraw parts library (default: ~/.ldraw)
+                        Where to install the LDraw parts library (default: $LDRAW_LIBRARY_PATH if set, else ~/.ldraw)
   --skip-library        Don't install the LDraw library
   --skip-addon          Don't install the ImportLDraw addon
   --force               Reinstall even if present

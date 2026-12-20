@@ -14,19 +14,27 @@ When automatic detection fails, clear manual instructions are printed.
 """
 
 import argparse
+import contextvars
 import io
 import json
 import os
+import secrets
+import shutil
 import sys
+import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
+import zlib
 from pathlib import Path
+from typing import Any
 
 LDRAW_LIBRARY_URL = "https://library.ldraw.org/library/updates/complete.zip"
 IMPORTLDRAW_LATEST_API = (
     "https://api.github.com/repos/TobyLobster/ImportLDraw/releases/latest"
 )
 IMPORTLDRAW_RELEASES_PAGE = "https://github.com/TobyLobster/ImportLDraw/releases/latest"
+NO_ADDON_ASSET = "[addon] no downloadable zip asset found in the latest release"
 
 
 def _log(msg: str) -> None:
@@ -42,6 +50,37 @@ def _log(msg: str) -> None:
     except UnicodeEncodeError:
         msg = msg.encode(encoding, "backslashreplace").decode(encoding)
     print(msg, flush=True)
+
+
+# Set while a request must stay on https. urlopen follows redirects itself,
+# through whatever opener is installed, so checking the URL passed in covers
+# the first hop alone: an https URL that redirects to http:// was fetched in
+# the clear and its archive installed. urllib raises the `urllib.Request`
+# audit event for every request it opens, each redirect included, before it
+# connects; this hook refuses a non-https one there. Only the setup command
+# imports this module, so the process-wide hook is the command's own.
+_HTTPS_ONLY: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "ldraw_mcp_setup_https_only", default=False
+)
+
+
+def _refuse_plain_requests(event: str, args: tuple[object, ...]) -> None:
+    if event == "urllib.Request" and _HTTPS_ONLY.get():
+        url = args[0]
+        if urllib.parse.urlsplit(str(url)).scheme != "https":
+            raise urllib.error.URLError(f"refusing non-https URL {url!r}")
+
+
+sys.addaudithook(_refuse_plain_requests)
+
+
+def _urlopen_https(url: str | urllib.request.Request, timeout: float) -> Any:
+    """urlopen, refusing every request it opens that is not https, each redirect included."""
+    token = _HTTPS_ONLY.set(True)
+    try:
+        return urllib.request.urlopen(url, timeout=timeout)  # nosec B310 - _refuse_plain_requests refuses any scheme but https, on every hop
+    finally:
+        _HTTPS_ONLY.reset(token)
 
 
 def _make_dirs(path: Path, created: list[Path]) -> None:
@@ -74,6 +113,48 @@ def _undo(created: list[Path]) -> None:
             pass
 
 
+# What zipfile raises when a member's bytes cannot be read back, besides
+# BadZipFile (a bad CRC): an encrypted member, a compression method it has no
+# decompressor for, a deflate stream that does not decode. Each is the
+# archive being unusable, the same as a bad CRC, not a crash.
+_UNREADABLE_MEMBER = (RuntimeError, NotImplementedError, zlib.error)
+
+
+def _copy_member(zf: zipfile.ZipFile, member: str, dst) -> None:
+    """Stream `member` into the open file `dst` in chunks; BadZipFile if it cannot be read.
+
+    Chunked, so memory stays bounded however far the member decompresses.
+    zipfile checks the CRC as the last chunk is read, so a return means the
+    bytes written are the member's.
+    """
+    try:
+        with zf.open(member) as src:
+            shutil.copyfileobj(src, dst)
+    except _UNREADABLE_MEMBER as exc:
+        raise zipfile.BadZipFile(str(exc)) from exc
+
+
+def _replace_member(zf: zipfile.ZipFile, member: str, target: Path) -> None:
+    """Overwrite the existing `target` with `member` only once the member has read back whole.
+
+    The new bytes go to a file beside `target` (a short name of its own, so a
+    long member name is not pushed past NAME_MAX) that then replaces it, so a
+    member that fails leaves `target` as it was.
+    """
+    part = target.parent / f".ldraw-mcp-{secrets.token_hex(8)}.part"
+    try:
+        with open(part, "xb") as dst:
+            _copy_member(zf, member, dst)
+        os.replace(part, target)
+    finally:
+        # Already gone once it has replaced `target`; else the unfinished copy
+        # (a name only this function makes, so never anyone else's file).
+        try:
+            part.unlink()
+        except OSError:
+            pass
+
+
 def _extract(zf: zipfile.ZipFile, plan: list[tuple[str, Path]]) -> list[Path]:
     """Write each (member, target) of `plan`; return the paths this call created.
 
@@ -81,7 +162,8 @@ def _extract(zf: zipfile.ZipFile, plan: list[tuple[str, Path]]) -> list[Path]:
     so a run that stops partway must not leave that folder behind for the next
     run to skip on. On any exit but success, including an interrupt, what this
     call created is removed before the exception goes on. A file it overwrote
-    keeps the new content, as `--force` always did.
+    (`--force`) keeps the new content once its member has read back whole; the
+    member that fails leaves the file it was to replace as it was.
     """
     created: list[Path] = []
     done = False
@@ -91,11 +173,12 @@ def _extract(zf: zipfile.ZipFile, plan: list[tuple[str, Path]]) -> list[Path]:
                 _make_dirs(target, created)
             else:
                 _make_dirs(target.parent, created)
-                new = not os.path.lexists(target)
-                with zf.open(member) as src, open(target, "wb") as dst:
-                    if new:
-                        created.append(target)
-                    dst.write(src.read())
+                if os.path.lexists(target):
+                    _replace_member(zf, member, target)
+                    continue
+                with open(target, "wb") as dst:
+                    created.append(target)
+                    _copy_member(zf, member, dst)
         done = True
     finally:
         if not done:
@@ -121,7 +204,17 @@ def _contained(root: Path, rel: str) -> Path:
 
 
 def ldraw_library_present(ldraw_dir: Path) -> bool:
-    return (ldraw_dir / "parts").is_dir()
+    """Whether `ldraw_dir` holds a library the queries accept: parts/ and LDConfig.ldr.
+
+    A folder with parts/ alone (an interrupted extraction, a copy without the
+    root files) is refused by every colour query with "run ldraw-mcp-setup",
+    so it is not present. os.path, not Path: a folder that cannot be looked at
+    (before 3.14, a name past NAME_MAX raises from Path.is_dir) is not
+    present either, and the install step reports why.
+    """
+    return os.path.isdir(ldraw_dir / "parts") and os.path.isfile(
+        ldraw_dir / "LDConfig.ldr"
+    )
 
 
 def install_ldraw_library(ldraw_dir: Path, force: bool = False) -> bool:
@@ -146,7 +239,7 @@ def install_ldraw_library(ldraw_dir: Path, force: bool = False) -> bool:
         return False
     _log(f"[ldraw] downloading {LDRAW_LIBRARY_URL} ...")
     try:
-        with urllib.request.urlopen(LDRAW_LIBRARY_URL, timeout=120) as resp:  # nosec B310 - fixed https URL
+        with _urlopen_https(LDRAW_LIBRARY_URL, timeout=120) as resp:
             data = resp.read()
     except Exception as exc:  # noqa: BLE001
         _log(f"[ldraw] download FAILED: {exc}")
@@ -185,7 +278,7 @@ def install_ldraw_library(ldraw_dir: Path, force: bool = False) -> bool:
         )
         return False
 
-    if ldraw_library_present(ldraw_dir):
+    if os.path.isdir(ldraw_dir / "parts"):
         _log(f"[ldraw] installed at {ldraw_dir}")
         return True
     _log(f"[ldraw] extraction finished but {ldraw_dir}/parts/ not found — check layout")
@@ -204,14 +297,20 @@ def detect_blender_addon_dirs() -> list[Path]:
 
 
 def _find_addon_asset_url() -> str | None:
+    """The latest release's zip URL, or None after logging why there is none.
+
+    None stands for two outcomes, no zip in the release and a zip whose URL is
+    refused, so the reason is logged here, where the two are still told apart.
+    """
     req = urllib.request.Request(
         IMPORTLDRAW_LATEST_API, headers={"Accept": "application/vnd.github+json"}
     )
-    with urllib.request.urlopen(req, timeout=60) as resp:  # nosec B310 - fixed https URL
+    with _urlopen_https(req, timeout=60) as resp:
         release = json.load(resp)
     # The release is data from the network: a value of the wrong type costs
     # only the record that holds it, never the whole listing.
     if not isinstance(release, dict):
+        _log(NO_ADDON_ASSET)
         return None
     assets = release.get("assets")
     for asset in assets if isinstance(assets, list) else []:
@@ -232,8 +331,11 @@ def _find_addon_asset_url() -> str | None:
         # or an https URL, never "".
         zipball = release.get("zipball_url")
         url = zipball if zipball and isinstance(zipball, str) else None
+    if not url:
+        _log(NO_ADDON_ASSET)
+        return None
     # the URL is data from the API response: enforce https rather than trust provenance
-    if url and not url.startswith("https://"):
+    if not url.startswith("https://"):
         _log(f"[addon] refusing non-https asset URL from the release API: {url!r}")
         return None
     return url
@@ -259,8 +361,21 @@ def _addon_root_in_zip(zf: zipfile.ZipFile) -> str | None:
     return None
 
 
+def _printable(text: str) -> str:
+    """`text` with each non-printable character (newline, ESC, BEL...) escaped.
+
+    For a value from the network, logged inside a line of the setup's own: a
+    newline in it would print a line the setup never wrote, and an escape
+    sequence would reach the terminal. Printable text is left as it is.
+    """
+    return "".join(c if c.isprintable() else repr(c)[1:-1] for c in text)
+
+
 def install_importldraw_addon(addon_dirs: list[Path], force: bool = False) -> bool:
     """Download the latest ImportLDraw addon and install into each addon dir."""
+    # Read once: the folders are walked twice (which have it, then the
+    # install), and an iterator would be empty by the second walk.
+    addon_dirs = list(addon_dirs)
     if not addon_dirs:
         _log(
             "[addon] no Blender addons directory detected under "
@@ -273,14 +388,20 @@ def install_importldraw_addon(addon_dirs: list[Path], force: bool = False) -> bo
         return False
 
     target_name = "io_scene_importldraw"
-    already = [d for d in addon_dirs if (d / target_name).is_dir()]
-    if already and not force:
-        _log(
-            f"[addon] {target_name} already installed in: "
-            + ", ".join(str(d) for d in already)
-            + " — skipping (use --force to reinstall)"
-        )
-        return True
+    # Each folder is decided on its own: one that has the addon is skipped,
+    # and one that lacks it (a Blender installed since, or one an earlier run
+    # failed on or never reached) is still installed into.
+    if not force:
+        already = [d for d in addon_dirs if (d / target_name).is_dir()]
+        if already:
+            _log(
+                f"[addon] {target_name} already installed in: "
+                + ", ".join(str(d) for d in already)
+                + " — skipping (use --force to reinstall)"
+            )
+        addon_dirs = [d for d in addon_dirs if d not in already]
+        if not addon_dirs:
+            return True
 
     # Every failure from here on prints this: a failed setup ends with "see
     # messages above for manual steps".
@@ -297,14 +418,14 @@ def install_importldraw_addon(addon_dirs: list[Path], force: bool = False) -> bo
         return False
 
     if not asset_url:
-        _log("[addon] no downloadable zip asset found in the latest release")
+        # _find_addon_asset_url has logged why.
         _log(manual_step)
         return False
 
-    _log(f"[addon] downloading {asset_url} ...")
+    _log(f"[addon] downloading {_printable(asset_url)} ...")
     try:
         req = urllib.request.Request(asset_url, headers={"User-Agent": "ldraw-mcp"})
-        with urllib.request.urlopen(req, timeout=120) as resp:  # nosec B310 - https enforced in _find_addon_asset_url
+        with _urlopen_https(req, timeout=120) as resp:
             data = resp.read()
     except Exception as exc:  # noqa: BLE001
         _log(f"[addon] download FAILED: {exc}")
@@ -365,15 +486,27 @@ def install_importldraw_addon(addon_dirs: list[Path], force: bool = False) -> bo
     return ok
 
 
+def _folder_argument(value: str) -> str:
+    # Path("") is Path("."): `--ldraw-dir "$UNSET"` would unpack the whole
+    # library into the working directory.
+    if not value:
+        raise argparse.ArgumentTypeError("an empty value names no folder")
+    return value
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         prog="ldraw-mcp-setup",
         description="Install the LDraw parts library and ImportLDraw Blender addon.",
     )
+    # The default is worked out after parsing, from the same `~` as a typed
+    # value: computed here, Path.home() ran even when --ldraw-dir named the
+    # folder, and with no home folder the command died in a traceback.
     parser.add_argument(
         "--ldraw-dir",
-        default=os.environ.get("LDRAW_LIBRARY_PATH") or str(Path.home() / ".ldraw"),
-        help="Where to install the LDraw parts library (default: ~/.ldraw)",
+        type=_folder_argument,
+        help="Where to install the LDraw parts library "
+        "(default: $LDRAW_LIBRARY_PATH if set, else ~/.ldraw)",
     )
     parser.add_argument(
         "--skip-library", action="store_true", help="Don't install the LDraw library"
@@ -385,6 +518,8 @@ def main() -> None:
         "--force", action="store_true", help="Reinstall even if present"
     )
     args = parser.parse_args()
+    if args.ldraw_dir is None:
+        args.ldraw_dir = os.environ.get("LDRAW_LIBRARY_PATH") or "~/.ldraw"
 
     try:
         ldraw_dir = Path(args.ldraw_dir).expanduser()

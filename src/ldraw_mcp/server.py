@@ -23,10 +23,14 @@ Requirements (see README.md):
   Run `ldraw-mcp-setup` to install the library + addon.
 """
 
+import argparse
 import tempfile
+import threading
 from functools import wraps
 from pathlib import Path
 from typing import Any
+
+import anyio
 
 # mcp 2.x renamed FastMCP to MCPServer and removed mcp.server.fastmcp entirely.
 # Same class, same decorator, same kwargs — a rename, not a rewrite. Image moved
@@ -93,6 +97,53 @@ def _surfaces_refusals(tool):
     return surfaced
 
 
+def _stops_on_cancel(tool):
+    """Register `tool` as an MCP tool whose render stops when the client
+    cancels the call; return `tool` itself, unchanged, for direct callers.
+
+    MCPServer runs a sync tool in a worker thread that cancellation cannot
+    reach: a cancelled render kept Blender running until it finished, up to
+    the 600 s timeout. The registered tool is async. It still runs `tool` in a
+    worker thread, with `render.STOP` set to an event that a sibling task sets
+    when the call is cancelled, and waits for the worker, which then stops
+    Blender and cleans up, before the cancellation goes on.
+    """
+
+    @wraps(tool)
+    async def cancellable(**kwargs):
+        stop = threading.Event()
+
+        async def stop_when_cancelled():
+            try:
+                await anyio.sleep_forever()
+            finally:
+                stop.set()
+
+        def outcome():
+            # Raised here, an exception would leave the task group below
+            # wrapped in an ExceptionGroup, which no refusal handler matches.
+            try:
+                return tool(**kwargs), None
+            except Exception as exc:  # noqa: BLE001 - re-raised as is below
+                return None, exc
+
+        token = ldraw_render.STOP.set(stop)
+        try:
+            async with anyio.create_task_group() as tasks:
+                tasks.start_soon(stop_when_cancelled)
+                # Not abandoned on cancel: the worker is waited for.
+                result, error = await anyio.to_thread.run_sync(outcome)
+                tasks.cancel_scope.cancel()
+        finally:
+            ldraw_render.STOP.reset(token)
+        if error is not None:
+            raise error
+        return result
+
+    mcp.tool()(cancellable)
+    return tool
+
+
 @mcp.tool()
 @_surfaces_refusals
 def check_renderer() -> str:
@@ -113,11 +164,17 @@ def check_renderer() -> str:
             found[piece] = lookup()
         except (ldraw_render.LDrawRenderError, OSError) as exc:
             found[piece], refused = f"REFUSED: {exc}", True
+    # is_available() repeats both lookups, so it would raise the refusal.
+    verdict = f"available: {False if refused else ldraw_render.is_available()}"
+    # The switch turns rendering off whatever the two lines above say, and is
+    # on neither of them: without it named here, two found pieces sat beside
+    # `available: False` with no reason given.
+    if ldraw_render._disabled():
+        verdict += " (rendering is disabled by LDRAW_MCP_DISABLE=1; unset it to render)"
     lines = [
         f"blender: {found['blender'] or 'NOT FOUND (install Blender or set LDRAW_MCP_BLENDER)'}",
         f"ldraw library: {found['library'] or 'NOT FOUND (run ldraw-mcp-setup or set LDRAW_LIBRARY_PATH)'}",
-        # is_available() repeats both lookups, so it would raise the refusal.
-        f"available: {False if refused else ldraw_render.is_available()}",
+        verdict,
     ]
     return "\n".join(lines)
 
@@ -184,7 +241,7 @@ def _render(ldr_path: str, azimuths: str, resolution: int, samples: int) -> Rend
     return content
 
 
-@mcp.tool()
+@_stops_on_cancel
 @_surfaces_refusals
 def render_ldraw_file(
     path: str,
@@ -204,7 +261,7 @@ def render_ldraw_file(
     return _render(str(_existing_path(path)), azimuths, resolution, samples)
 
 
-@mcp.tool()
+@_stops_on_cancel
 @_surfaces_refusals
 def render_ldraw_text(
     ldr: str,
@@ -278,6 +335,15 @@ def search_parts(query: str, limit: int = 50) -> dict[str, Any]:
 
 
 def main() -> None:
+    # Parsed before the server starts: unparsed, `--help` printed nothing and
+    # started the stdio server (which waits on a terminal for JSON-RPC), and a
+    # mistyped flag was ignored with exit 0.
+    argparse.ArgumentParser(
+        prog="ldraw-mcp",
+        description="Run the ldraw MCP server over stdio. It takes no options; "
+        "configure it with LDRAW_MCP_BLENDER, LDRAW_LIBRARY_PATH and "
+        "LDRAW_MCP_DISABLE.",
+    ).parse_args()
     mcp.run()
 
 

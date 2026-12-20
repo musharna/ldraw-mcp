@@ -306,3 +306,52 @@ def test_the_archive_size_is_logged_in_whole_mebibytes_rounded_down(
         # pytest explaining a failed comparison of one can outlast mutmut's
         # per-mutant timeout, and the kill is then recorded as a timeout.
         assert capsys.readouterr().out == _installed(lib, megabytes), size
+
+
+def test_a_forced_reinstall_whose_member_fails_its_crc_keeps_the_old_file_and_no_copy(
+    monkeypatch, capsys, tmp_path
+):
+    """--force writes a member that replaces a file beside it first and moves
+    it over only once it has read back whole. A member that fails its CRC
+    leaves the old file as it was and the unfinished copy is removed."""
+
+    def release(month):
+        return _zip(
+            {
+                "ldraw/LDConfig.ldr": f"0 LDConfig {month}\n".encode(),
+                "ldraw/parts/3001.dat": f"0 Brick {month}\n".encode(),
+            }
+        )
+
+    lib = tmp_path / "ldraw"
+    _serve(monkeypatch, release("2026-01"))
+    assert setup_cli.install_ldraw_library(lib) is True
+    capsys.readouterr()
+
+    # Positive control: an intact archive forced over it replaces both files,
+    # and leaves nothing else in the folder.
+    _serve(monkeypatch, release("2026-02"))
+    assert setup_cli.install_ldraw_library(lib, force=True) is True
+    assert capsys.readouterr().out == _installed(lib)
+    assert _tree(lib) == {
+        "LDConfig.ldr": b"0 LDConfig 2026-02\n",
+        "parts/": None,
+        "parts/3001.dat": b"0 Brick 2026-02\n",
+    }
+
+    # The same release with one stored byte of 3001.dat changed: the bytes
+    # read back, the CRC does not match.
+    damaged = bytearray(release("2026-03"))
+    at = damaged.index(b"0 Brick 2026-03\n")
+    damaged[at] ^= 0x01
+    _serve(monkeypatch, bytes(damaged))
+    assert setup_cli.install_ldraw_library(lib, force=True) is False
+    assert capsys.readouterr().out.splitlines()[2] == (
+        "[ldraw] refusing the downloaded archive: "
+        "Bad CRC-32 for file 'ldraw/parts/3001.dat'"
+    )
+    assert _tree(lib) == {
+        "LDConfig.ldr": b"0 LDConfig 2026-03\n",
+        "parts/": None,
+        "parts/3001.dat": b"0 Brick 2026-02\n",
+    }

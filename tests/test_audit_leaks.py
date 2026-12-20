@@ -278,7 +278,8 @@ def test_a_view_pillow_cannot_read_is_refused_with_every_view_file_closed(
     blender, model, tmproot, tmp_path
 ):
     # The per-view blank check opens each view before the stitch does; a view
-    # that is not an image is refused there, inside its `with`.
+    # that is not an image is refused there, inside its `with`, as the
+    # LDrawRenderError render.py's callers catch (it once escaped as PIL's).
     _good_render_is_clean(blender, model, tmproot, tmp_path)
     not_png = tmp_path / "not.png"
     not_png.write_bytes(b"\x89PNG but not really")
@@ -288,10 +289,19 @@ def test_a_view_pillow_cannot_read_is_refused_with_every_view_file_closed(
     outcome, warned, fds = _watched(lambda: _render(model, out))
 
     kind, error_type, text = outcome
-    assert (kind, error_type, warned, fds) == ("raised", UnidentifiedImageError, [], 0)
-    # The name is inside the render's own temp dir, which is random.
-    assert text.startswith(f"cannot identify image file '{tmproot}{os.sep}")
-    assert text.endswith(f"{os.sep}view_0.png'")
+    assert (kind, error_type, warned, fds) == (
+        "raised",
+        render.LDrawRenderError,
+        [],
+        0,
+    )
+    # PIL's reason is kept; the name is inside the render's own temp dir,
+    # which is random.
+    assert text.startswith(
+        "blender exited 0 but left view view_0.png unreadable "
+        f"(cannot identify image file '{tmproot}{os.sep}"
+    )
+    assert text.endswith(f"{os.sep}view_0.png')")
     assert _tree(tmproot) == []
     assert not out.exists()
 
@@ -351,14 +361,6 @@ def test_a_render_past_its_timeout_kills_blender_and_removes_its_temp_dir(
         _kill_if_running(pid)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason=(
-        "render.render_ldraw_report kills only the process it started on timeout: "
-        "a Blender launched by a wrapper script keeps rendering, orphaned"
-    ),
-)
 def test_a_render_past_its_timeout_stops_a_blender_run_through_a_launcher(
     blender, model, tmproot, tmp_path, monkeypatch
 ):
@@ -409,14 +411,6 @@ def test_a_render_past_its_timeout_stops_a_blender_run_through_a_launcher(
         _kill_if_running(pid)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason=(
-        "render._stitch opens every view before using any and closes none when a "
-        "later view cannot be opened"
-    ),
-)
 def test_stitch_closes_the_views_it_opened_when_a_later_one_cannot_be_read(tmp_path):
     good_out = tmp_path / "stitched.png"
     outcome, warned, fds = _watched(

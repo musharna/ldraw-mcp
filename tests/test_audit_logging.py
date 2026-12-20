@@ -305,12 +305,6 @@ def test_setup_sends_and_prints_no_credential_from_the_environment(
 # --------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="setup_cli.py:222 logs the release API's asset URL unescaped, so a "
-    "newline in it forges a log line",
-)
 def test_a_url_from_the_release_api_cannot_write_a_line_of_its_own(
     monkeypatch, tmp_path, capsys
 ):
@@ -355,12 +349,6 @@ def test_a_url_from_the_release_api_cannot_write_a_line_of_its_own(
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="setup_cli.py:218 says 'no downloadable zip asset found' after "
-    "_find_addon_asset_url found one and refused it as non-https",
-)
 def test_a_refused_asset_url_is_not_reported_as_no_asset_found(
     monkeypatch, tmp_path, capsys
 ):
@@ -475,12 +463,6 @@ def _stand_in(monkeypatch, tmp_path, *, exit_code, views, stdout, stderr):
     monkeypatch.setattr(ldraw_render, "ldraw_library_dir", lambda: tmp_path / "ldraw")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="render.py:383 joins stdout and stderr with no separator, so a last "
-    "stdout line without a newline fuses with stderr's first line",
-)
 def test_the_failure_tail_keeps_a_line_from_each_pipe_apart(monkeypatch, tmp_path):
     """Real execution: a process killed mid-line (a crash during a render
     status line) leaves stdout without a trailing newline, and its stderr
@@ -558,12 +540,6 @@ ECHOES = {
 
 
 @pytest.mark.parametrize("model, message", list(ECHOES.values()), ids=list(ECHOES))
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="bom.py refusals echo a model's token whole, so one long token "
-    "makes a refusal of any size",
-)
 def test_a_refusal_quotes_a_bounded_part_of_the_model(model, message):
     """These refusals go verbatim to the calling model as the tool's text.
     Each quotes model data without a bound: a 100 000-character name gives
@@ -590,3 +566,21 @@ def test_a_refusal_quotes_a_bounded_part_of_the_model(model, message):
         text.startswith(message.split("{}")[0] + "x"), "the refusal keeps its shape"
     )
     assert len(text) <= ECHO_LIMIT, f"the refusal is {len(text)} characters"
+
+
+def test_a_cycle_names_each_sub_model_by_a_bounded_part_of_its_name():
+    """A cycle names the sub-models it goes through, and a sub-model's name is
+    model data: each is cut to its first 200 characters."""
+
+    def cycle(name: str) -> str:
+        m = "0 0 0 1 0 0 0 1 0 0 0 1"
+        text = f"0 FILE main.ldr\n1 4 {m} {name}\n0 FILE {name}\n1 16 {m} {name}\n"
+        with pytest.raises(bom.LDrawReferenceCycleError) as caught:
+            bom.bill_of_materials(text=text)
+        return str(caught.value)
+
+    # Positive control: a short name is named whole.
+    assert cycle("s.ldr") == "sub-model reference cycle: s.ldr -> s.ldr"
+    long = "s" * LONG + ".ldr"
+    cut = long[:200] + "..."
+    assert cycle(long) == f"sub-model reference cycle: {cut} -> {cut}"

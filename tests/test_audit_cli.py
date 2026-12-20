@@ -139,6 +139,7 @@ def test_setup_ldraw_dir_without_a_value_exits_2_naming_the_option(home):
     # downloaded) the same command succeeds and says it skipped.
     lib = home / "lib"
     (lib / "parts").mkdir(parents=True)
+    (lib / "LDConfig.ldr").write_text("0 LDraw.org Configuration File\n")
     status, out, err = _run(
         "ldraw_mcp.setup_cli", "--skip-addon", "--ldraw-dir", str(lib), home=home
     )
@@ -282,19 +283,13 @@ def test_setup_end_to_end_installs_both_into_tmp_and_a_rerun_downloads_nothing(
     )
 
 
-@pytest.mark.xfail(
-    sys.version_info < (3, 14),
-    strict=True,
-    reason="setup_cli.py:54 ldraw_library_present calls is_dir() outside any "
-    "handler; before 3.14 it raises ENAMETOOLONG for a too-long --ldraw-dir, "
-    "so setup dies with a traceback and the addon step never runs",
-)
 def test_setup_too_long_library_dir_is_refused_cleanly_and_the_addon_step_still_runs(
     home,
 ):
     # Positive control first: a library that is present is skipped, exit 0.
     ok = home / "ok"
     (ok / "parts").mkdir(parents=True)
+    (ok / "LDConfig.ldr").write_text("0 LDraw.org Configuration File\n")
     status, out, err = _run(
         "ldraw_mcp.setup_cli", "--skip-addon", "--ldraw-dir", str(ok), home=home
     )
@@ -330,12 +325,6 @@ class _LibrarySpy:
         return True
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="setup_cli.py:280/295 --ldraw-dir '' becomes Path('.'): the library "
-    "is installed into the current directory, while an empty "
-    "LDRAW_LIBRARY_PATH is treated as unset",
-)
 def test_setup_empty_ldraw_dir_is_not_the_current_directory(monkeypatch, home):
     spy = _LibrarySpy(monkeypatch)
 
@@ -364,11 +353,6 @@ def test_setup_empty_ldraw_dir_is_not_the_current_directory(monkeypatch, home):
     assert spy.dirs in ([], [home / ".ldraw"])
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="setup_cli.py:281 --help says '(default: ~/.ldraw)' even when "
-    "LDRAW_LIBRARY_PATH is set and is the real default",
-)
 def test_setup_help_states_the_default_library_dir_that_is_used(
     monkeypatch, home, capsys
 ):
@@ -436,12 +420,6 @@ def test_server_answers_initialize_over_stdio_with_its_name_and_version(home):
     assert '"result"' not in out
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="server.py:259 main() never parses argv: `ldraw-mcp --help` prints "
-    "nothing and starts the stdio server (blocks on a terminal), and an unknown "
-    "flag exits 0",
-)
 def test_server_help_prints_usage_and_an_unknown_flag_exits_2(home):
     # Positive control first: with no arguments it is the stdio server.
     assert _initialize_reply(home)["result"]["serverInfo"]["name"] == "ldraw"
@@ -503,15 +481,6 @@ def _documented_script_args(script):
     return shlex.split(without_optional)
 
 
-@pytest.mark.xfail(
-    # 3.14's argparse takes "-60,120" as the option's value; the Python that
-    # Blender bundles is older, and there the documented line is refused.
-    sys.version_info < (3, 14),
-    strict=True,
-    reason="blender_script.py:6 documents `--azimuths -60,120`, which argparse "
-    "before Python 3.14 reads as an unknown option: the documented command "
-    "exits 2 with '--azimuths: expected one argument'",
-)
 def test_blender_script_documented_usage_line_parses(monkeypatch, script, capsys):
     documented = _documented_script_args(script)
     # The extraction found the usage line, not some other text.

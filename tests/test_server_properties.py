@@ -416,6 +416,8 @@ def test_bill_of_materials_takes_exactly_one_source(source, ldr):
 
 
 def test_main_runs_the_server(monkeypatch):
+    # main() reads its arguments; pytest's own would be refused.
+    monkeypatch.setattr("sys.argv", ["ldraw-mcp"])
     runs = []
     monkeypatch.setattr(server.mcp, "run", lambda *a, **k: runs.append((a, k)))
     assert server.main() is None

@@ -239,11 +239,6 @@ def test_an_mpd_reference_cycle_message_names_the_chain():
     assert bom.bill_of_materials(text=fixed)["total_parts"] == 1
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="bom._count: a cycle (or nesting) through sibling files names internal "
-    "section keys like 'file:b.ldr#b.ldr' instead of the files",
-)
 def test_a_sibling_file_cycle_message_names_the_files_not_internal_keys(tmp_path):
     (tmp_path / "a.ldr").write_text(_line(16, "b.ldr") + "\n")
     (tmp_path / "b.ldr").write_text(_line(16, "3001.dat") + "\n")
@@ -421,6 +416,8 @@ def stack(monkeypatch, tmp_path):
     """A Blender path that exists and the fixture library, by environment."""
     blender = tmp_path / "blender"
     blender.write_text("")
+    # Executable: is_available() asks that of the Blender it finds.
+    blender.chmod(0o755)
     monkeypatch.setenv("LDRAW_MCP_BLENDER", str(blender))
     monkeypatch.setenv("LDRAW_LIBRARY_PATH", str(LIBRARY))
     monkeypatch.delenv("LDRAW_MCP_DISABLE", raising=False)
@@ -441,11 +438,6 @@ def test_check_renderer_reports_each_piece_on_its_own_line(monkeypatch, stack):
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="server.check_renderer: with LDRAW_MCP_DISABLE=1 it reports "
-    "'available: False' beside two healthy lines and never says why",
-)
 def test_check_renderer_says_why_when_rendering_is_switched_off(monkeypatch, stack):
     healthy = f"blender: {stack}\nldraw library: {LIBRARY}"
     assert _renderer_report() == healthy + "\navailable: True"
@@ -530,9 +522,11 @@ def test_render_builds_the_exact_blender_command_and_stitches_the_views(spy, tmp
         "--ldraw-dir",
         str(spy.library),
     ]
+    # The render's own process group: a pid, so its type is what is pinned.
+    assert isinstance(kwargs.pop("process_group"), int)
     assert kwargs == {
         "capture_output": True,
-        "text": True,
+        "encoding": "utf-8",
         "errors": "replace",
         "timeout": 600,
         "check": False,

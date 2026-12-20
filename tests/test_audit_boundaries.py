@@ -257,12 +257,6 @@ def test_every_azimuth_check_render_request_accepts_is_one_blender_can_read(
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=Bug,
-    reason="a resolution, samples or limit past 4300 digits is refused with "
-    "Python's int-to-str limit error, naming neither the argument nor its bound",
-)
 @pytest.mark.parametrize(
     ("tool", "args", "normal", "named"),
     [
@@ -347,13 +341,6 @@ def stand_in_blender(monkeypatch, tmp_path):
     return started
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=Bug,
-    reason="render.render_ldraw passes timeout to subprocess.run unchecked: nan "
-    "and inf start Blender, then escape as ValueError/OverflowError from "
-    "subprocess internals naming no argument",
-)
 @pytest.mark.parametrize("timeout", [float("nan"), float("inf")], ids=["nan", "inf"])
 def test_a_non_finite_timeout_is_refused_by_name_or_honoured(
     stand_in_blender, tmp_path, timeout
@@ -719,12 +706,6 @@ def test_a_library_path_with_a_tilde_is_the_same_folder_for_setup_and_server(
     bug_unless(found == home / "lib", f"the server answered {found!s}")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=Bug,
-    reason="ldraw-mcp-setup --ldraw-dir '' is Path('.'), so the whole library is "
-    "downloaded and unpacked into the current directory instead of being refused",
-)
 def test_an_empty_library_folder_argument_is_refused(monkeypatch, tmp_path):
     calls = _serve_library(monkeypatch)
     cwd = tmp_path / "cwd"

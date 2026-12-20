@@ -408,7 +408,8 @@ def test_disable_switch_reports_unavailable_and_renders_refuse(blender, monkeypa
 
     monkeypatch.setenv("LDRAW_MCP_DISABLE", "1")
     assert _text(_call("check_renderer", {})) == (
-        f"blender: {blender.path}\nldraw library: {LIBRARY}\navailable: False"
+        f"blender: {blender.path}\nldraw library: {LIBRARY}\navailable: False "
+        "(rendering is disabled by LDRAW_MCP_DISABLE=1; unset it to render)"
     )
     message = "rendering is disabled (LDRAW_MCP_DISABLE=1); unset it to render"
     assert _text(_call("render_ldraw_text", {"ldr": BRICK})) == _refusal(
@@ -567,17 +568,6 @@ def _documented_blender_argv() -> list[str]:
     return words
 
 
-# Version-conditional, because the bug lives in the interpreter's argparse:
-# up to 3.13 a value like `-60,120` is taken for an option, while 3.14 parses
-# it as the value. Blender 4.x bundles Python 3.11, where the script runs, so
-# the documented command fails there; this test sees that on 3.11-3.13 and
-# passes on 3.14, where the same command does parse.
-@pytest.mark.xfail(
-    sys.version_info < (3, 14),
-    strict=True,
-    reason="blender_script.py docstring's command `--azimuths -60,120` is "
-    "rejected by its own argparse before Python 3.14 (Blender 4.x bundles 3.11)",
-)
 def test_blender_script_docstring_command_parses(monkeypatch):
     script = blender_fake.load(monkeypatch)
     words = _documented_blender_argv()
@@ -1265,6 +1255,7 @@ def test_setup_prints_manual_steps_when_detection_fails(home, monkeypatch, capsy
     instructions are printed"; README: Blender is not installed by setup."""
     _serve(monkeypatch, {})
     (home / ".ldraw" / "parts").mkdir(parents=True)
+    (home / ".ldraw" / "LDConfig.ldr").write_text("0 LDraw.org Configuration File\n")
     assert _setup(monkeypatch) == 1
     out = capsys.readouterr().out
     assert f"[ldraw] library already present at {home / '.ldraw'} — skipping" in out
@@ -1278,11 +1269,6 @@ def test_setup_prints_manual_steps_when_detection_fails(home, monkeypatch, capsy
     assert "Blender itself is a prerequisite and is NOT installed" in setup_cli.__doc__
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="ldraw-mcp-setup --help says the library default is ~/.ldraw, but "
-    "the default is LDRAW_LIBRARY_PATH when that is set",
-)
 def test_setup_help_states_the_real_library_default(
     home, monkeypatch, capsys, tmp_path
 ):

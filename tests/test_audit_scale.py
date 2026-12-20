@@ -173,13 +173,6 @@ class _CountingCounter(Counter):
         super().__setitem__(key, value)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "bom._Model._count re-walks a sub-model's whole parts list for every "
-        "placement of it, so work is placements x distinct parts, not linear"
-    ),
-)
 def test_placing_a_sub_model_many_times_costs_its_parts_once_not_once_per_placement(
     monkeypatch,
 ):
@@ -219,13 +212,6 @@ def _peak_bytes(fn) -> tuple[object, int]:
 _FILLER = 2 * MIB // 3
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "bom._split_sections materialises every line (splitlines) and every "
-        "token of every line (split), so parsing peaks at ~18x the model's size"
-    ),
-)
 @pytest.mark.parametrize(
     "filler",
     [
@@ -255,13 +241,6 @@ def test_parsing_a_model_allocates_a_small_multiple_of_its_size(filler):
 LONG = 1_000_000
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "bom refusals echo the offending token whole: a 1 MB colour or "
-        "reference comes back inside a 1 MB error message"
-    ),
-)
 @pytest.mark.parametrize(
     ("line", "short_line", "short_message"),
     [
@@ -492,13 +471,6 @@ def test_one_missing_part_looked_up_10000_times_is_listed_once(monkeypatch, tmp_
     assert len(calls) == 10_000  # the refused name never reached the importer
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "blender_script.watch_file_lookups checks `filename not in missing` on "
-        "a list, so n distinct missing names cost n**2/2 comparisons"
-    ),
-)
 def test_distinct_missing_names_are_recorded_without_comparing_each_to_all_before(
     monkeypatch, tmp_path
 ):
@@ -578,13 +550,6 @@ def test_a_2000_member_library_installs_whole_and_one_bad_member_last_writes_not
 BIG = 32 * MIB
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "setup_cli.install_ldraw_library writes each zip member with "
-        "dst.write(src.read()), holding the whole decompressed member in memory"
-    ),
-)
 def test_the_library_installer_streams_a_large_member_instead_of_holding_it(
     monkeypatch, tmp_path, capsys
 ):
@@ -609,13 +574,6 @@ def test_the_library_installer_streams_a_large_member_instead_of_holding_it(
     assert peak <= 8 * MIB
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "setup_cli.install_importldraw_addon writes each zip member with "
-        "out.write(src.read()), holding the whole decompressed member in memory"
-    ),
-)
 def test_the_addon_installer_streams_a_large_member_instead_of_holding_it(
     monkeypatch, tmp_path, capsys
 ):

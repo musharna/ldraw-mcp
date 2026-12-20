@@ -191,11 +191,6 @@ def test_a_timed_out_render_kills_blender_and_removes_its_temp_folder(
     assert out.exists() is False
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="render timeout kills only the direct child; a Blender launched by a "
-    "wrapper keeps rendering after LDrawRenderError",
-)
 def test_a_timed_out_render_stops_a_blender_that_its_launcher_forked(
     renderer, tmp_path, monkeypatch
 ):
@@ -338,11 +333,6 @@ def _stdio_server(tmp_path: Path, blender: Path):
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="a render the MCP client cancels keeps Blender running until it "
-    "finishes (up to 600 s): the sync tool runs in an uncancellable thread",
-)
 def test_a_render_the_client_cancels_stops_blender(tmp_path):
     import anyio
     from mcp.client import Client
@@ -621,11 +611,6 @@ def test_an_addon_install_interrupted_mid_copy_is_completed_by_the_rerun(
     assert (rerun, _files(dest)) == (True, ADDON_TREE)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="install_importldraw_addon interrupted between two Blender versions: "
-    "the rerun skips because ANY folder has the addon, so the second never gets it",
-)
 @pytest.mark.parametrize("error", INTERRUPTIONS)
 def test_an_addon_install_interrupted_before_the_second_blender_reaches_it_on_rerun(
     tmp_path, monkeypatch, capsys, error

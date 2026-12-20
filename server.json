@@ -26,6 +26,11 @@
           "isRequired": false
         },
         {
+          "name": "LDRAW_MCP_DISABLE",
+          "description": "Set to 1 to turn rendering off: check_renderer reports unavailable, renders refuse.",
+          "isRequired": false
+        },
+        {
           "name": "LDRAW_LIBRARY_PATH",
           "description": "Path to the LDraw parts library (default ~/.ldraw).",
           "isRequired": false

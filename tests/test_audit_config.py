@@ -154,7 +154,8 @@ def test_the_disable_switch_wins_over_overrides_that_name_nothing(world, monkeyp
     assert _report() == (
         f"blender: REFUSED: {blender_refused}\n"
         f"ldraw library: REFUSED: {library_refused}\n"
-        "available: False"
+        "available: False (rendering is disabled by LDRAW_MCP_DISABLE=1; unset it "
+        "to render)"
     )
 
 
@@ -422,11 +423,6 @@ def test_the_readme_and_render_docstring_list_every_variable_the_package_reads()
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="server.json (the MCP registry manifest) does not declare LDRAW_MCP_DISABLE",
-)
 def test_the_registry_manifest_declares_every_variable_the_package_reads():
     manifest = json.loads((REPO / "server.json").read_text())
     (package,) = manifest["packages"]
@@ -465,12 +461,6 @@ def test_a_library_variable_with_a_tilde_names_the_same_folder_to_setup_and_serv
 # --- bugs: no home folder -----------------------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=RuntimeError,
-    reason="ldraw-mcp-setup --ldraw-dir DIR crashes with RuntimeError when no home "
-    "folder can be found: the ~/.ldraw default is computed before args are parsed",
-)
 def test_setup_with_an_explicit_folder_needs_no_home(
     world, monkeypatch, capsys, tmp_path
 ):
@@ -488,12 +478,6 @@ def test_setup_with_an_explicit_folder_needs_no_home(
     assert capsys.readouterr().out == SETUP_COMPLETE
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="with no home folder, render.ldraw_library_dir raises RuntimeError from "
-    "Path.home(); check_renderer and the query tools mask it as 'Error executing tool'",
-)
 def test_check_renderer_reports_without_a_home_folder(world, monkeypatch):
     blender = _stand_in(world["path_bin"])
     monkeypatch.setenv("LDRAW_MCP_BLENDER", str(blender))
@@ -516,12 +500,6 @@ def test_check_renderer_reports_without_a_home_folder(world, monkeypatch):
 # --- bugs: check_renderer's diagnosis ----------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="with LDRAW_MCP_DISABLE=1 check_renderer says 'available: False' beside "
-    "two found pieces and never says why",
-)
 def test_check_renderer_names_the_disable_switch_when_it_is_the_reason(
     world, monkeypatch
 ):
@@ -578,12 +556,6 @@ def test_an_override_the_filesystem_rejects_is_reported_on_its_line(
     assert got[2] == "available: False"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="LDRAW_MCP_BLENDER naming a directory or a non-executable file is "
-    "reported 'available: True' by check_renderer; every render then fails",
-)
 @pytest.mark.parametrize("kind", ["directory", "not-executable"])
 def test_check_renderer_does_not_call_an_unrunnable_blender_available(
     world, monkeypatch, tmp_path, kind

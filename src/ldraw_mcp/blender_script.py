@@ -20,6 +20,7 @@ import importlib.util
 import json
 import math
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -77,6 +78,12 @@ def _azimuths(text):
 def parse_args():
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
     p = argparse.ArgumentParser()
+    # Which words argparse takes for a value rather than an option: before
+    # Python 3.14 only a lone negative number (`-60`, `-.5`) passed, so the
+    # documented `--azimuths -60,120` was refused as an unknown option on the
+    # Python Blender bundles (3.11 in Blender 4.x). This is 3.14's own rule:
+    # a dash, an optional dot, then a digit.
+    p._negative_number_matcher = re.compile(r"-\.?\d")
     p.add_argument("--ldr", required=True)
     p.add_argument("--out", required=True, help="Output path prefix (no extension)")
     p.add_argument("--azimuths", type=_azimuths, default="-60,120")
@@ -147,6 +154,20 @@ def watch_file_lookups(addon, model_dir, library_dir):
         model_dir
     )
     missing, refused = [], []
+    missing_seen, refused_seen = set(), set()
+
+    def remember(record, seen, item):
+        """Append `item` to `record` once, in first-seen order. `seen` answers
+        "kept already?" by hash; `in` on the list compared `item` with every
+        name kept so far, so N distinct names cost N**2/2 comparisons. The
+        caller owns `record` and may empty it to start over, so a `seen` that
+        holds more than `record` does is rebuilt from it."""
+        if len(record) < len(seen):
+            seen.clear()
+            seen.update(record)
+        if item not in seen:
+            seen.add(item)
+            record.append(item)
 
     def beside_model(found):
         path = Path(os.path.abspath(found))
@@ -166,11 +187,10 @@ def watch_file_lookups(addon, model_dir, library_dir):
                 # past the model limit beside the model is refused unread.
                 ldraw_bom.check_model_file(Path(found))
         except ldraw_bom.LDrawModelError as exc:
-            if str(exc) not in refused:
-                refused.append(str(exc))
+            remember(refused, refused_seen, str(exc))
             return None
-        if found is None and filename not in missing:
-            missing.append(filename)
+        if found is None:
+            remember(missing, missing_seen, filename)
         return found
 
     file_system.locate = locate

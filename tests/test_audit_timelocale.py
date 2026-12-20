@@ -355,6 +355,7 @@ def test_a_sub_model_file_with_a_non_ascii_name_is_expanded_in_any_locale(tmp_pa
 def test_setup_reports_an_installed_library_on_a_non_utf8_stdout(tmp_path):
     library = tmp_path / "ldraw"
     (library / "parts").mkdir(parents=True)
+    (library / "LDConfig.ldr").write_text("0 LDraw.org Configuration File\n")
 
     def setup(overrides, *flags):
         proc = subprocess.run(  # nosec B603 - fixed argv: this interpreter and the package's own CLI

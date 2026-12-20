@@ -280,11 +280,6 @@ def _depth_outcome(order: list[str], chain_a: int, chain_x: int) -> tuple:
         return ("refused", type(exc).__name__)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="bom._Model._count: whether a model is refused for nesting past MAX_SUBMODEL_DEPTH depends on the order of its lines (memo hit skips the depth check)",
-)
 def test_the_nesting_cap_does_not_depend_on_line_order():
     # positive control: a shallow model counts the same either way round
     shallow = [
@@ -298,6 +293,37 @@ def test_the_nesting_cap_does_not_depend_on_line_order():
         for order in (["b.ldr", "a0.ldr"], ["a0.ldr", "b.ldr"])
     ]
     assert deep[0] == deep[1], deep
+
+
+def test_a_sub_model_placed_again_deeper_is_refused_with_the_same_message():
+    """main places x0 and y, and y places x0 again: x0 starts a chain of
+    `n` sub-models. Counted first from main, x0 is memoised; its second
+    placement, one level deeper, is past the cap only there, and is refused
+    naming the same four sub-models as the walk that meets it there first."""
+
+    def outcome(order: list[str], n: int) -> tuple:
+        lines = ["0 FILE main.ldr", *(line(4, name) for name in order)]
+        lines += ["0 FILE y.ldr", line(16, "x0.ldr")]
+        for i in range(n):
+            lines += [
+                f"0 FILE x{i}.ldr",
+                line(16, f"x{i + 1}.ldr" if i + 1 < n else "3001.dat"),
+            ]
+        try:
+            result = bom.bill_of_materials(text="\n".join(lines) + "\n")
+        except bom.LDrawModelError as exc:
+            return ("refused", str(exc))
+        return ("counted", counts_of(result))
+
+    orders = (["x0.ldr", "y.ldr"], ["y.ldr", "x0.ldr"])
+    # Positive control: one level shorter, both orders count both copies.
+    for order in orders:
+        assert outcome(order, 62) == ("counted", Counter({("3001.dat", 4): 2}))
+    refused = (
+        "refused",
+        "sub-models nest deeper than 64: main.ldr -> y.ldr -> x0.ldr -> x1.ldr ...",
+    )
+    assert [outcome(order, 63) for order in orders] == [refused, refused]
 
 
 @pytest.mark.xfail(
@@ -870,11 +896,6 @@ def test_an_installed_library_answers_every_query_like_its_source(
     assert _tree(dest) == _tree(FIXTURE_LIBRARY)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=bom.LDrawLibraryError,
-    reason="setup_cli.install_ldraw_library calls a folder with parts/ but no LDConfig.ldr present and skips it; lookup_color/bill_of_materials refuse that library and tell the user to run ldraw-mcp-setup",
-)
 def test_a_library_setup_calls_present_answers_colour_queries(tmp_path, capsys):
     net = Network({setup_cli.LDRAW_LIBRARY_URL: LIBRARY_ZIP})
     # positive control: a fresh install answers
@@ -963,11 +984,6 @@ def test_an_installed_addon_is_one_blender_script_enables_in_every_dir(top, n_di
         assert len(net.asked) == 2  # the second call asked nothing
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="setup_cli.install_importldraw_addon skips EVERY addons dir when ANY already holds the add-on, so a newly installed Blender version never gets it",
-)
 def test_setup_installs_the_addon_into_a_new_blender_version_beside_an_old_one(
     tmp_path, monkeypatch
 ):

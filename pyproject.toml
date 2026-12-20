@@ -24,6 +24,9 @@ dependencies = [
     # requires Python >=3.10; this package's floor is 3.11, because pillow 13
     # (the release that fixes the open Pillow advisories) needs it.
     "mcp>=2,<3",
+    # server.py runs the render tools in anyio worker threads it can stop on
+    # cancel; mcp 2.x is built on anyio 4, so this adds nothing to an install.
+    "anyio>=4",
     "pillow",
 ]
 

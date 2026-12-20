@@ -320,35 +320,7 @@ def stub_blender(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize(
     "timeout",
-    [
-        pytest.param(
-            "600",
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=TypeError,
-                reason="timeout is never checked: a str starts Blender, then "
-                "subprocess leaks a raw TypeError and kills it",
-            ),
-        ),
-        pytest.param(
-            0,
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=render.LDrawRenderError,
-                reason="timeout is never checked: 0 starts and kills Blender "
-                "and reports 'blender render timed out after 0s'",
-            ),
-        ),
-        pytest.param(
-            -1,
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=render.LDrawRenderError,
-                reason="timeout is never checked: -1 starts and kills Blender "
-                "and reports 'blender render timed out after -1s'",
-            ),
-        ),
-    ],
+    ["600", 0, -1],
 )
 def test_a_timeout_that_cannot_bound_a_render_is_refused_before_blender(
     stub_blender, timeout

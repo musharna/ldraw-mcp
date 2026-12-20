@@ -484,9 +484,11 @@ def blender_in_process(monkeypatch, tmp_path, library):
         seen["references"], seen["found"] = list(references), dict(found or {})
 
     def run(cmd, **kwargs):
+        # The render's own process group: a pid, so its type is what is pinned.
+        assert isinstance(kwargs.pop("process_group"), int)
         assert kwargs == {
             "capture_output": True,
-            "text": True,
+            "encoding": "utf-8",
             "errors": "replace",
             "timeout": 600,
             "check": False,

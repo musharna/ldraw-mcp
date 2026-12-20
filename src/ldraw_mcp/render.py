@@ -27,12 +27,16 @@ import math
 import numbers
 import os
 import shutil
+import signal
 import stat
 import subprocess
 import tempfile
+import threading
 from collections.abc import Iterable, Sequence, Sized
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Self
 
 from . import bom as ldraw_bom
 
@@ -170,6 +174,11 @@ MAX_SAMPLES = 1024
 MAX_VIEWS = 8
 MAX_PIXEL_SAMPLES = 2**27
 
+# The longest `timeout` a render may be given, in seconds. A day is far past the
+# budget above (about 76 s on 16 cores) and far inside what subprocess can wait
+# for: 1e10 s, like inf, left subprocess as OverflowError once Blender had run.
+MAX_TIMEOUT = 24 * 60 * 60
+
 
 def _is_int(value: object) -> bool:
     return isinstance(value, numbers.Integral) and not isinstance(value, bool)
@@ -231,6 +240,90 @@ def check_render_request(
             f"resolution^2 x samples x views = {work} is over the render budget of "
             f"{MAX_PIXEL_SAMPLES}; lower one of them"
         )
+
+
+def _check_timeout(timeout: object) -> None:
+    """Raise ValueError, naming timeout, for one that cannot bound a render.
+
+    subprocess.run took it unchecked: a str started Blender and then leaked a
+    TypeError, 0 and -1 started Blender only to kill it, and nan, inf or a
+    huge number escaped from subprocess as ValueError or OverflowError."""
+    if not isinstance(timeout, numbers.Real) or isinstance(timeout, bool):
+        # ValueError, like every refusal of a render argument here (#95): it is
+        # the type the server surfaces to the caller.
+        raise ValueError(f"timeout {timeout!r} is not a number of seconds")  # noqa: TRY004
+    # Chained, so nan (every comparison False) is refused with the rest.
+    if not 0 < timeout <= MAX_TIMEOUT:
+        raise ValueError(
+            f"timeout {timeout} is outside 0 < timeout <= {MAX_TIMEOUT} seconds"
+        )
+
+
+#: The event that stops a render running in this context, or None. The MCP
+#: server sets it for each render tool call and sets the event when the client
+#: cancels the call; anyio's worker thread runs the tool in a copy of the
+#: context, so the render sees it without an argument through every layer.
+STOP: ContextVar[threading.Event | None] = ContextVar(
+    "ldraw_mcp_render_stop", default=None
+)
+
+# How often a render with a STOP event looks at it.
+STOP_POLL_SECONDS = 0.05
+
+
+class _ProcessGroup:
+    """A process group for everything one render starts, killed as a whole.
+
+    Killing the process subprocess.run started reached only that process: a
+    Blender run by a launcher (a shell wrapper, a version switcher) kept
+    rendering after the timeout, orphaned. Blender joins this group, and so
+    does everything it starts, so one killpg reaches all of it.
+
+    The group is led by a placeholder that this object starts and reaps only
+    after the last kill, so the group's id cannot be reused by another process
+    while it can still be signalled. The placeholder waits on a pipe from this
+    process, so it exits by itself if this process dies.
+    """
+
+    def __init__(self, stop: threading.Event | None):
+        self._leader = subprocess.Popen(
+            ["/bin/sh", "-c", "read _"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            process_group=0,
+        )
+        self.id = self._leader.pid
+        self.stop = stop
+        self._done = threading.Event()
+        self._watch = None
+        if stop is not None:
+            self._watch = threading.Thread(target=self._kill_once_stopped, daemon=True)
+            self._watch.start()
+
+    def _kill_once_stopped(self) -> None:
+        # Kills on every poll after the stop, not once: a Blender that was
+        # starting when the stop came joins the group after the first kill.
+        while not self._done.wait(STOP_POLL_SECONDS):
+            if self.stop.is_set():
+                self.kill()
+
+    def stopped(self) -> bool:
+        return self.stop is not None and self.stop.is_set()
+
+    def kill(self) -> None:
+        os.killpg(self.id, signal.SIGKILL)
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self._done.set()
+        if self._watch is not None:
+            self._watch.join()
+        self.kill()
+        self._leader.stdin.close()
+        self._leader.wait()
 
 
 def _look_up(var: str, env: str, path: Path) -> os.stat_result | None:
@@ -382,6 +475,7 @@ def render_ldraw_report(
             "rendering is disabled (LDRAW_MCP_DISABLE=1); unset it to render"
         )
     check_render_request(azimuths, samples, resolution)
+    _check_timeout(timeout)
     blender = find_blender()
     library = ldraw_library_dir()
     if blender is None or library is None:
@@ -417,28 +511,38 @@ def render_ldraw_report(
             "--ldraw-dir",
             str(Path(library).absolute()),
         ]
-        try:
-            # errors="replace": the output is read for the report line (JSON,
-            # ASCII) and a tail for the error message. One byte that is not in
-            # the locale's encoding raised UnicodeDecodeError here and threw
-            # away a render that had finished.
-            proc = subprocess.run(
-                cmd,
-                capture_output=True,
-                text=True,
-                errors="replace",
-                timeout=timeout,
-                check=False,
-            )
-        except subprocess.TimeoutExpired:
-            raise LDrawRenderError(f"blender render timed out after {timeout}s")
-        except OSError as exc:
-            # find_blender() checks that the path exists, not that it can be
-            # executed: a directory or a file without +x gets this far (#41).
-            raise LDrawRenderError(
-                f"cannot execute blender at {blender!r}: "
-                f"{exc.strerror or exc} (set LDRAW_MCP_BLENDER to the blender binary)"
-            ) from exc
+        # Nothing Blender starts outlives the render: the group is killed when
+        # it ends, whether it finished, timed out, was stopped or interrupted.
+        with _ProcessGroup(STOP.get()) as group:
+            if group.stopped():
+                raise LDrawRenderError("blender render stopped before it started")
+            try:
+                # encoding="utf-8": Blender writes UTF-8, and the locale's
+                # codec (ASCII under LANG=C) garbled a non-ASCII path in a
+                # traceback. errors="replace": the output is read for the
+                # report line (JSON, ASCII) and a tail for the error message,
+                # and one undecodable byte must not throw away a render that
+                # had finished.
+                proc = subprocess.run(
+                    cmd,
+                    capture_output=True,
+                    encoding="utf-8",
+                    errors="replace",
+                    timeout=timeout,
+                    check=False,
+                    process_group=group.id,
+                )
+            except subprocess.TimeoutExpired:
+                raise LDrawRenderError(f"blender render timed out after {timeout}s")
+            except OSError as exc:
+                # find_blender() checks that the path exists, not that it can be
+                # executed: a directory or a file without +x gets this far (#41).
+                raise LDrawRenderError(
+                    f"cannot execute blender at {blender!r}: "
+                    f"{exc.strerror or exc} (set LDRAW_MCP_BLENDER to the blender binary)"
+                ) from exc
+            if group.stopped():
+                raise LDrawRenderError("blender render stopped before it finished")
         report = _read_report(proc.stdout)
         # No report at all is decided below, by whether the render failed.
         refused = report["refused"] if report is not None else []
@@ -450,7 +554,10 @@ def render_ldraw_report(
         views = [Path(f"{prefix}_{i}.png") for i in range(len(azimuths))]
         missing = [v for v in views if not v.exists()]
         if proc.returncode != 0 or missing:
-            tail = "\n".join((proc.stdout + proc.stderr).splitlines()[-15:])
+            # Each pipe split on its own: stdout cut off mid-line (a crash
+            # during a status line) fused with the first line of stderr.
+            lines = proc.stdout.splitlines() + proc.stderr.splitlines()
+            tail = "\n".join(lines[-15:])
             not_found = report["missing"] if report is not None else []
             hint = (
                 f"\nnot found in the LDraw library: {', '.join(not_found)}"

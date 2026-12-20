@@ -317,12 +317,6 @@ print(json.dumps([(r["part"], r["color_code"], r["quantity"]) for r in rows]))
 
 
 @posix_only
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="bom._Model._listing matches locale-decoded file names against UTF-8 "
-    "reference text: in a non-UTF-8 locale a non-ASCII sub-model file is counted as a part",
-)
 def test_a_sub_model_file_with_a_non_ascii_name_is_expanded_in_any_locale(tmp_path):
     def model(folder, sub_name):
         folder.mkdir()

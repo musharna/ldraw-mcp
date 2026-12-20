@@ -290,12 +290,6 @@ def test_a_line_break_that_ldraw_does_not_have_hides_nothing_in_a_comment():
     assert disagree == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="bill_of_materials(text=...) keeps a leading U+FEFF, so the first line "
-    "reads as '\\ufeff1' and its part is dropped; the same bytes by path count it",
-)
 def test_inline_text_with_a_byte_order_mark_counts_like_the_file_it_came_from(tmp_path):
     data = (
         "\ufeff" + _line(4, "3001.dat") + "\n" + _line(4, "3002.dat") + "\n"

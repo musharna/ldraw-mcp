@@ -743,12 +743,6 @@ def test_a_byte_order_mark_in_a_model_file_keeps_its_first_part(tmp_path):
         assert [(r["part"], r["color_code"], r["quantity"]) for r in rows] == want
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="bill_of_materials drops the first line of inline text that starts "
-    "with a byte order mark, with no error",
-)
 def test_a_byte_order_mark_in_inline_text_keeps_its_first_part(world, tmp_path):
     """Found in this audit: the 2026-12-10 fix read model FILES as utf-8-sig,
     but inline text (`bill_of_materials(text=...)`, the MCP tool's `ldr`) goes

@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- **`bill_of_materials` counts the first line of inline text that starts
+  with a byte order mark.** A model file's text read as plain UTF-8 keeps
+  its U+FEFF, and the `ldr` argument passed it on, so the first line's `1`
+  read as `\ufeff1` and its part was left out of the count with no error.
+  The same file given by `path` counted it. One leading mark is now dropped
+  from inline text, as reading the file by path drops it.
+- **`bill_of_materials` finds library parts and sibling models stored in
+  any case.** A library whose files are upper case (`3001.DAT`, as older and
+  Windows-made libraries are) listed every such part under
+  `parts_not_in_library`, though `search_parts` found it and the renderer
+  drew it. A part is now looked up as `parts/<name>` in lower case, then
+  case-insensitively, folder by folder. Where a model's folder holds two
+  files whose names differ only in case (`Sub.ldr` beside `sub.ldr`), the one
+  in lower case is counted, not whichever the folder happened to list first.
+  A sub-model file with a non-ASCII name was counted as a part under a
+  non-UTF-8 locale. It is now found in any locale.
+- **`bill_of_materials` reads each part's header once.** A part in 40
+  colours had its library file looked up and opened 40 times. It is now
+  looked up once per part.
 - **`check_renderer` says when `LDRAW_MCP_DISABLE=1` is why rendering is
   off.** With the switch set it reported `available: False` beside a found
   Blender and a found library and gave no reason. The verdict line now reads

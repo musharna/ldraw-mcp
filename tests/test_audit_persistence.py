@@ -319,13 +319,6 @@ def test_an_addon_install_that_failed_part_way_is_not_taken_as_installed(
 # --------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=StillBroken,
-    reason="bom._split_sections: inline text that keeps a file's byte order mark "
-    "(U+FEFF) reads its first line as '\\ufeff1', so that part is dropped from the "
-    "count with no error; the same bytes read from disk count it",
-)
 def test_inline_text_with_a_byte_order_mark_counts_like_the_file_it_came_from(
     tmp_path,
 ):
@@ -421,14 +414,6 @@ def _library(root, parts):
     return root
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=StillBroken,
-    reason="bom.part_description: looks up parts/<lower-case name> exactly, so a "
-    "library whose files are upper case (3001.DAT, as older and Windows-made "
-    "libraries are) is 'not in library' though search_parts lists the part and "
-    "ImportLDraw renders it",
-)
 def test_a_part_file_stored_in_upper_case_is_in_the_library(tmp_path):
     library = _library(
         tmp_path / "ldraw",

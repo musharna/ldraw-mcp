@@ -23,6 +23,7 @@ Environment variables:
                       lookup raises LDrawRenderError
 """
 
+import contextlib
 import json
 import math
 import numbers
@@ -136,7 +137,9 @@ def _read_report(output: str) -> dict | None:
     shown = line[:300]  # the line is model data; a megabyte of it is no help
     try:
         report = json.loads(line[len(REPORT_PREFIX) :])
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
+        # RecursionError is how json.loads refuses nesting deeper than the
+        # stack: it is not a ValueError, and escaped as a crash.
         raise LDrawRenderError(
             f"blender's report is not JSON ({exc}): {shown!r}; "
             "blender_script.py and render.py are out of step"
@@ -648,8 +651,16 @@ def _frame_spread(png_path) -> int:
     # From each band's histogram rather than getextrema(), which returns a
     # (lo, hi) pair for one band but a tuple of pairs for several -- a union
     # that has to be narrowed at every call site to mean anything.
-    with Image.open(png_path) as im:
-        bands = im.convert("RGB").split()
+    # This is the first read of each view Blender wrote. A view it left
+    # truncated or corrupt (a full disk, a crash after exit 0) raises PIL's
+    # OSError, which escaped render_ldraw_report as a crash.
+    try:
+        with Image.open(png_path) as im:
+            bands = im.convert("RGB").split()
+    except OSError as exc:
+        raise LDrawRenderError(
+            f"blender exited 0 but left view {Path(png_path).name} unreadable ({exc})"
+        ) from exc
     spread = 0
     for band in bands:
         used = [value for value, count in enumerate(band.histogram()) if count]
@@ -661,12 +672,15 @@ def _stitch(view_paths, output_png: str) -> None:
     """Combine view PNGs horizontally into one image."""
     from PIL import Image
 
-    images = [Image.open(p) for p in view_paths]
-    height = max(im.height for im in images)
-    width = sum(im.width for im in images)
-    combined = Image.new("RGB", (width, height), (255, 255, 255))
-    x = 0
-    for im in images:
-        combined.paste(im, (x, (height - im.height) // 2))
-        x += im.width
+    # Each view is closed by the stack, including the ones already open when a
+    # later one cannot be: a bare list of Image.open() closed none of them.
+    with contextlib.ExitStack() as stack:
+        images = [stack.enter_context(Image.open(p)) for p in view_paths]
+        height = max(im.height for im in images)
+        width = sum(im.width for im in images)
+        combined = Image.new("RGB", (width, height), (255, 255, 255))
+        x = 0
+        for im in images:
+            combined.paste(im, (x, (height - im.height) // 2))
+            x += im.width
     combined.save(output_png)

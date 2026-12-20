@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **A render that leaves a view or its report unreadable fails as a render
+  error.** `render_ldraw_report` let three failures out as raw Python or
+  Pillow exceptions instead of the `LDrawRenderError` its callers catch: a
+  report line nested deeper than `json` can parse escaped as
+  `RecursionError` (the MCP tools masked it as an internal error), and a view
+  PNG Blender left truncated or undecodable after exiting 0 escaped as
+  Pillow's `OSError`. Each is now refused as `LDrawRenderError` with the
+  reason. `render._stitch` also closes every view it opened, including when
+  a later view cannot be opened; it left them all open.
 - **`ldraw-mcp-setup` keeps every download on https, redirects included.**
   The library, the release query and the addon download each checked only
   the URL they started from; urllib followed a redirect from it to plain

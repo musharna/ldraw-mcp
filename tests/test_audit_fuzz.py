@@ -519,12 +519,6 @@ def test_any_text_after_the_prefix_is_a_report_or_a_render_error(rest):
         assert report == {"missing": [], "refused": []}
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="render._read_report catches only ValueError around json.loads, so a "
-    "deeply nested report line escapes as RecursionError, not LDrawRenderError",
-)
 def test_a_deeply_nested_report_line_is_refused_as_a_render_error():
     # Positive control: a shallow wrong shape is refused by name.
     with (

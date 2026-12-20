@@ -10,10 +10,11 @@ and an LDraw parts library (~/.ldraw). Everything degrades gracefully:
 callers check is_available() or catch LDrawRenderError.
 
 Environment variables:
-  LDRAW_MCP_BLENDER   path to the blender binary (overrides PATH lookup);
-                      set to a path that does not exist or cannot be
-                      looked up, every lookup raises LDrawRenderError
-                      naming it
+  LDRAW_MCP_BLENDER   path to the blender binary (overrides PATH lookup),
+                      a leading ~ expanded; set to a path that does not
+                      exist or cannot be looked up, every lookup raises
+                      LDrawRenderError naming it, and set to one this user
+                      cannot execute, is_available() is False
   LDRAW_MCP_DISABLE   set to "1" to turn rendering off: is_available() is
                       False and render_ldraw() refuses
   LDRAW_LIBRARY_PATH   path to the LDraw parts library, a leading ~ expanded
@@ -25,6 +26,7 @@ Environment variables:
 import json
 import math
 import numbers
+import operator
 import os
 import shutil
 import signal
@@ -211,12 +213,19 @@ def check_render_request(
     problem = _wrong_type(azimuths, samples, resolution)
     if problem:
         raise ValueError(problem)
+    # As Python ints from here: a numpy int32 or int16 is Integral, and
+    # multiplied in its own width the work below wrapped to 0 and an
+    # over-budget render started Blender.
+    resolution, samples = operator.index(resolution), operator.index(samples)
     if not MIN_RESOLUTION <= resolution <= MAX_RESOLUTION:
         raise ValueError(
-            f"resolution {resolution} is outside {MIN_RESOLUTION}..{MAX_RESOLUTION}"
+            f"resolution {ldraw_bom.shown_int(resolution)} is outside "
+            f"{MIN_RESOLUTION}..{MAX_RESOLUTION}"
         )
     if not 1 <= samples <= MAX_SAMPLES:
-        raise ValueError(f"samples {samples} is outside 1..{MAX_SAMPLES}")
+        raise ValueError(
+            f"samples {ldraw_bom.shown_int(samples)} is outside 1..{MAX_SAMPLES}"
+        )
     if not 1 <= len(azimuths) <= MAX_VIEWS:
         raise ValueError(
             f"{len(azimuths)} azimuths given; between 1 and {MAX_VIEWS} views are rendered"
@@ -334,16 +343,16 @@ def _look_up(var: str, env: str, path: Path) -> os.stat_result | None:
 
       unset or ""           the default search (PATH, ~/.local/bin/blender;
                             ~/.ldraw, /usr/share/ldraw)
-      stat() succeeds       used: LDRAW_MCP_BLENDER as given; for
-                            LDRAW_LIBRARY_PATH (a leading ~ expanded), only
-                            when parts/ under it is a directory
+      stat() succeeds       used (a leading ~ expanded): LDRAW_MCP_BLENDER
+                            as given; LDRAW_LIBRARY_PATH only when parts/
+                            under it is a directory
       ENOENT or ENOTDIR     "<VAR> is set to '<v>', which does not exist; ..."
                             (library: "which has no parts/ folder; ...")
       any other OSError     "<VAR> is set to '<v>', which cannot be looked up
                             (<strerror>); point it at a path this user can
                             read, or unset it"
-      ~user, no such user   (library only) "... which cannot be looked up
-                            (its ~ names no home folder); ..."
+      ~user, no such user   "... which cannot be looked up (its ~ names no
+                            home folder); ..."
 
     A test of the three filesystem rows injects its fault at os.stat, the one
     call each of them reaches, not at pathlib.
@@ -365,6 +374,16 @@ def _look_up(var: str, env: str, path: Path) -> os.stat_result | None:
         ) from exc
 
 
+def _home() -> Path | None:
+    """The home folder; None when there is none (no HOME and no passwd entry
+    for this uid), where Path.home() raises RuntimeError. The default searches
+    then skip their place under it rather than fail the whole lookup."""
+    try:
+        return Path.home()
+    except RuntimeError:
+        return None
+
+
 def find_blender() -> str | None:
     """LDRAW_MCP_BLENDER when it is set, else `blender` on PATH, else
     ~/.local/bin/blender; None when nothing is found.
@@ -376,15 +395,31 @@ def find_blender() -> str | None:
     env = os.environ.get("LDRAW_MCP_BLENDER")
     if env:
         advice = "point it at the blender binary, or unset it to search PATH"
-        if _look_up("LDRAW_MCP_BLENDER", env, Path(env)) is None:
+        blender = env
+        if env.startswith("~"):
+            # Expanded as LDRAW_LIBRARY_PATH is: an MCP client's env of
+            # `~/blender/blender` is not run through a shell, and read
+            # literally it named a folder `~` under the server's cwd.
+            try:
+                blender = str(Path(env).expanduser())
+            except RuntimeError as exc:
+                raise LDrawRenderError(
+                    f"LDRAW_MCP_BLENDER is set to {env!r}, which cannot be looked "
+                    f"up (its ~ names no home folder); {advice}"
+                ) from exc
+        info = _look_up("LDRAW_MCP_BLENDER", env, Path(blender))
+        if info is None:
             raise LDrawRenderError(
                 f"LDRAW_MCP_BLENDER is set to {env!r}, which does not exist; {advice}"
             )
-        return env
+        return blender
     found = shutil.which("blender")
     if found:
         return found
-    local = Path.home() / ".local" / "bin" / "blender"
+    home = _home()
+    if home is None:
+        return None
+    local = home / ".local" / "bin" / "blender"
     return str(local) if local.exists() else None
 
 
@@ -420,7 +455,9 @@ def ldraw_library_dir() -> Path | None:
                 f"{advice}"
             )
         return folder
-    for c in (Path.home() / ".ldraw", Path("/usr/share/ldraw")):
+    home = _home()
+    candidates = [home / ".ldraw"] if home is not None else []
+    for c in (*candidates, Path("/usr/share/ldraw")):
         if (c / "parts").is_dir():
             return c
     return None
@@ -430,10 +467,24 @@ def _disabled() -> bool:
     return os.environ.get("LDRAW_MCP_DISABLE") == "1"
 
 
+def _executable(path: str) -> bool:
+    """Whether the OS would run `path`: a regular file this user may execute.
+
+    find_blender answers where Blender is (an override is used as given, so a
+    stand-in for it can be any file); this answers whether a render could
+    start it. Left to "found", a directory or a file without +x was reported
+    available and every render then failed with "cannot execute blender".
+    """
+    return os.path.isfile(path) and os.access(path, os.X_OK)
+
+
 def is_available() -> bool:
     if _disabled():
         return False
-    return find_blender() is not None and ldraw_library_dir() is not None
+    blender = find_blender()
+    return (
+        blender is not None and ldraw_library_dir() is not None and _executable(blender)
+    )
 
 
 def render_ldraw(

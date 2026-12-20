@@ -100,7 +100,7 @@ library (`ldraw-mcp-setup`).
 
 | var                  | meaning                                                                                 |
 | -------------------- | --------------------------------------------------------------------------------------- |
-| `LDRAW_MCP_BLENDER`  | Path to the blender binary (overrides `PATH` lookup; a path that does not exist is refused, not skipped) |
+| `LDRAW_MCP_BLENDER`  | Path to the blender binary (overrides `PATH` lookup; a leading `~` is your home folder; a path that does not exist is refused, not skipped; one you cannot execute makes `check_renderer` report unavailable) |
 | `LDRAW_MCP_DISABLE`  | Set to `1` to turn rendering off: `check_renderer` reports unavailable, renders refuse  |
 | `LDRAW_LIBRARY_PATH` | Path to the LDraw parts library (community convention; a leading `~` is your home folder, as for `ldraw-mcp-setup`; a folder without `parts/` is refused, not skipped) |
 

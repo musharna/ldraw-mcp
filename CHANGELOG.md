@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+- **`LDRAW_MCP_BLENDER` reads a leading `~` as your home folder**, as
+  `LDRAW_LIBRARY_PATH` already did. An MCP client's `env` is not run through
+  a shell, so `~/blender/blender` was looked up under the server's working
+  folder and refused as not existing.
+- **`check_renderer` no longer reports a Blender it cannot run as available.**
+  With `LDRAW_MCP_BLENDER` naming a directory or a file without an execute
+  bit, it said `available: True` and every render then failed with
+  `cannot execute blender`. It now says `available: False`.
+- **The render tools and queries work without a home folder.** With no
+  `HOME` and no passwd entry for the user (a container run under an
+  arbitrary uid), every lookup raised from `Path.home()` and the client saw
+  only `Error executing tool`. The places under home are now skipped, and
+  `LDRAW_MCP_BLENDER`, `PATH`, `LDRAW_LIBRARY_PATH` and `/usr/share/ldraw`
+  are still searched.
+- **An over-budget render in numpy `int32` or `int16` is refused before
+  Blender starts.** `check_render_request` multiplied resolution² × samples
+  in the caller's integer type, which wrapped to 0, so a request 32× over the
+  render budget passed and ran.
+- **A `resolution`, `samples` or `limit` past 4300 digits is refused by
+  name.** The refusal formatted the value with `str()`, which raises past
+  Python's int-to-str limit, so the caller got that limit error instead of
+  `resolution ... is outside 32..2048`.
+
 - **A render that is cancelled or times out stops Blender, launcher and all.**
   A render the MCP client cancelled kept Blender running until it finished,
   up to the 600 s timeout, because the tool ran in a thread cancellation

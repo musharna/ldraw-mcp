@@ -416,11 +416,6 @@ def test_blender_without_the_addon_names_the_addon_in_the_failure(
     assert _call("render_ldraw_text", {"ldr": BRICK, **SMALL}) == (False, "")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="check_renderer says 'available: True' when LDRAW_MCP_BLENDER names "
-    "a directory, which every render then fails to execute",
-)
 def test_check_renderer_does_not_call_an_unexecutable_blender_available(
     env, tmp_path, monkeypatch
 ):

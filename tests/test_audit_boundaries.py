@@ -257,12 +257,6 @@ def test_every_azimuth_check_render_request_accepts_is_one_blender_can_read(
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=Bug,
-    reason="a resolution, samples or limit past 4300 digits is refused with "
-    "Python's int-to-str limit error, naming neither the argument nor its bound",
-)
 @pytest.mark.parametrize(
     ("tool", "args", "normal", "named"),
     [

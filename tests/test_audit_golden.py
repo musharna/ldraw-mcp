@@ -416,6 +416,8 @@ def stack(monkeypatch, tmp_path):
     """A Blender path that exists and the fixture library, by environment."""
     blender = tmp_path / "blender"
     blender.write_text("")
+    # Executable: is_available() asks that of the Blender it finds.
+    blender.chmod(0o755)
     monkeypatch.setenv("LDRAW_MCP_BLENDER", str(blender))
     monkeypatch.setenv("LDRAW_LIBRARY_PATH", str(LIBRARY))
     monkeypatch.delenv("LDRAW_MCP_DISABLE", raising=False)

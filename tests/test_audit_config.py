@@ -422,11 +422,6 @@ def test_the_readme_and_render_docstring_list_every_variable_the_package_reads()
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="server.json (the MCP registry manifest) does not declare LDRAW_MCP_DISABLE",
-)
 def test_the_registry_manifest_declares_every_variable_the_package_reads():
     manifest = json.loads((REPO / "server.json").read_text())
     (package,) = manifest["packages"]

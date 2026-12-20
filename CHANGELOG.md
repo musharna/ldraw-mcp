@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **The MCP registry manifest declares `LDRAW_MCP_DISABLE`.** `server.json`
+  listed `LDRAW_MCP_BLENDER` and `LDRAW_LIBRARY_PATH` but not the switch that
+  turns rendering off, so a client configured from the registry entry had no
+  way to discover it. It is now declared, optional, beside the other two.
 - **A colour's MATERIAL clause no longer stands in for the colour's own
   VALUE or ALPHA.** `LDConfig.ldr` describes glitter and speckle with
   `MATERIAL GLITTER VALUE v ALPHA a ...`, and the colour table looked for

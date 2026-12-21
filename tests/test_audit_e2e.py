@@ -10,9 +10,7 @@ Nothing starts Blender, nothing is installed into a Blender config outside
 tmp_path, and `ldraw-mcp-setup` runs against a fake `urlopen` with the socket
 layer closed underneath it.
 
-Every test asserts exact values and carries a positive control. Tests marked
-`xfail(strict=True)` reproduce a defect in the code as it stands; each reason
-names it, and each passes its positive control before reaching the defect.
+Every test asserts exact values and carries a positive control.
 """
 
 import asyncio
@@ -575,26 +573,6 @@ def test_check_renderer_reports_each_piece(blender, library, monkeypatch):
         "available: False",
     ]
     assert blender.calls() == []  # a diagnosis never starts Blender
-
-
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="layout conflict, not the bug: check_renderer now names "
-    "LDRAW_MCP_DISABLE on the verdict line ('available: False (rendering is "
-    "disabled by ...)'), as test_audit_config/golden/statemachine pin by "
-    "startswith; this test also wants the report to end in 'available: False', "
-    "which no report can satisfy alongside them",
-)
-def test_check_renderer_names_the_switch_that_turned_rendering_off(
-    blender, monkeypatch
-):
-    # Positive control: on, the stack is available.
-    assert _text(_call("check_renderer", {})).endswith("available: True")
-    monkeypatch.setenv("LDRAW_MCP_DISABLE", "1")
-    text = _text(_call("check_renderer", {}))
-    assert text.endswith("available: False")
-    assert "LDRAW_MCP_DISABLE" in text
 
 
 # --------------------------------------------------------------------------

@@ -313,7 +313,7 @@ def _still_running(pid: int, grace: float = 5.0) -> bool:
     while True:
         try:
             stat = Path(f"/proc/{pid}/stat").read_text()
-        except FileNotFoundError:
+        except (FileNotFoundError, ProcessLookupError):
             return False
         state = stat.rsplit(")", 1)[1].split()[0]
         if state in ("Z", "X"):

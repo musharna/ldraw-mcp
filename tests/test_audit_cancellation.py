@@ -542,11 +542,6 @@ def _run_interrupted(call, error):
         assert call() is False
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="install_ldraw_library interrupted after parts/ exists: the rerun "
-    "reports 'already present' and never completes the library",
-)
 @pytest.mark.parametrize("error", INTERRUPTIONS)
 def test_a_library_install_interrupted_mid_extraction_is_completed_by_the_rerun(
     tmp_path, monkeypatch, capsys, error
@@ -565,24 +560,15 @@ def test_a_library_install_interrupted_mid_extraction_is_completed_by_the_rerun(
     restore = _interrupt_the_nth_member_read(monkeypatch, 3, error)
     _run_interrupted(lambda: setup_cli.install_ldraw_library(ldraw), error)
     restore()
-    # Interrupted after LDConfig.ldr and the first part: parts/ exists.
-    assert _files(ldraw) == {
-        "LDConfig.ldr": LIBRARY_MEMBERS["ldraw/LDConfig.ldr"],
-        "parts/3001.dat": LIBRARY_MEMBERS["ldraw/parts/3001.dat"],
-    }
+    # Interrupted after LDConfig.ldr and the first part: both are taken back,
+    # or the rerun would find parts/ and skip.
+    assert _files(ldraw) == {}
     capsys.readouterr()
 
     rerun = setup_cli.install_ldraw_library(ldraw)
-    # The bug: "[ldraw] library already present at ... — skipping", True, and
-    # parts/3002.dat and p/stud.dat are never installed.
     assert (rerun, _files(ldraw)) == (True, LIBRARY_TREE)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="install_importldraw_addon interrupted mid-copy: the rerun sees the "
-    "io_scene_importldraw folder, reports 'already installed' and never completes it",
-)
 @pytest.mark.parametrize("error", INTERRUPTIONS)
 def test_an_addon_install_interrupted_mid_copy_is_completed_by_the_rerun(
     tmp_path, monkeypatch, capsys, error
@@ -602,12 +588,10 @@ def test_an_addon_install_interrupted_mid_copy_is_completed_by_the_rerun(
     _run_interrupted(lambda: setup_cli.install_importldraw_addon([addons]), error)
     restore()
     dest = addons / "io_scene_importldraw"
-    assert _files(dest) == {"__init__.py": ADDON_MEMBERS["ImportLDraw-1/__init__.py"]}
+    assert not dest.exists()
     capsys.readouterr()
 
     rerun = setup_cli.install_importldraw_addon([addons])
-    # The bug: "[addon] io_scene_importldraw already installed in: ... —
-    # skipping", True, with importldraw.py and loadldraw/ never installed.
     assert (rerun, _files(dest)) == (True, ADDON_TREE)
 
 

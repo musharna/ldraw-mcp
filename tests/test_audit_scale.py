@@ -274,18 +274,13 @@ def test_a_refusal_of_a_megabyte_token_is_not_a_megabyte_long(
     assert len(str(long_.value)) <= 1000
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "server._render passes each azimuth to float(), whose ValueError "
-        "echoes the whole string: a 1 MB azimuth is a 1 MB tool error"
-    ),
-)
 def test_a_megabyte_azimuth_is_refused_with_a_bounded_message():
     short = _call("render_ldraw_text", {"ldr": "0 empty\n", "azimuths": "x"})
     assert short.is_error
     assert short.content[0].text == _error(
-        "render_ldraw_text", "could not convert string to float: 'x'"
+        "render_ldraw_text",
+        "azimuth 'x' is not a number of degrees; give azimuths as comma-separated "
+        "degrees, e.g. '-60,120'",
     )
 
     long_ = _call("render_ldraw_text", {"ldr": "0 empty\n", "azimuths": "x" * LONG})

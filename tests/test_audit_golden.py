@@ -30,6 +30,7 @@ from fractions import Fraction
 from pathlib import Path
 
 import pytest
+from addon_report import ADDON_LINE
 from mcp.client import Client
 from PIL import Image
 
@@ -426,7 +427,7 @@ def stack(monkeypatch, tmp_path):
 
 def test_check_renderer_reports_each_piece_on_its_own_line(monkeypatch, stack):
     assert _renderer_report() == (
-        f"blender: {stack}\nldraw library: {LIBRARY}\navailable: True"
+        f"blender: {stack}\nldraw library: {LIBRARY}\n{ADDON_LINE}\navailable: True"
     )
     gone = stack.parent / "gone"
     monkeypatch.setenv("LDRAW_MCP_BLENDER", str(gone))
@@ -434,12 +435,13 @@ def test_check_renderer_reports_each_piece_on_its_own_line(monkeypatch, stack):
         f"blender: REFUSED: LDRAW_MCP_BLENDER is set to {str(gone)!r}, which does "
         "not exist; point it at the blender binary, or unset it to search PATH\n"
         f"ldraw library: {LIBRARY}\n"
+        f"{ADDON_LINE}\n"
         "available: False"
     )
 
 
 def test_check_renderer_says_why_when_rendering_is_switched_off(monkeypatch, stack):
-    healthy = f"blender: {stack}\nldraw library: {LIBRARY}"
+    healthy = f"blender: {stack}\nldraw library: {LIBRARY}\n{ADDON_LINE}"
     assert _renderer_report() == healthy + "\navailable: True"
 
     monkeypatch.setenv("LDRAW_MCP_DISABLE", "1")

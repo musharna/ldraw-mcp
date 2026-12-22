@@ -21,6 +21,7 @@ import os
 from pathlib import Path
 
 import pytest
+from addon_report import ADDON_LINE
 from mcp.client import Client
 
 from ldraw_mcp import render as ldraw_render
@@ -123,7 +124,7 @@ def test_the_tools_name_the_override_they_cannot_look_up(monkeypatch, locked, st
     # Positive control: both overrides valid, the stack is available and the
     # library answers.
     assert _text(_call("check_renderer", {})) == (
-        f"blender: {blender}\nldraw library: {library}\navailable: True"
+        f"blender: {blender}\nldraw library: {library}\n{ADDON_LINE}\navailable: True"
     )
     found = _call("search_parts", {"query": "brick"})
     assert not found.is_error, _text(found)
@@ -135,6 +136,7 @@ def test_the_tools_name_the_override_they_cannot_look_up(monkeypatch, locked, st
     assert _text(result) == (
         f"blender: {blender}\n"
         f"ldraw library: REFUSED: {_refused_lookup('LDRAW_LIBRARY_PATH', str(locked))}\n"
+        f"{ADDON_LINE}\n"
         "available: False"
     )
     result = _call("search_parts", {"query": "brick"})

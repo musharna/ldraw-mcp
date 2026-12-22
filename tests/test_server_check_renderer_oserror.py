@@ -11,6 +11,7 @@ lookups' own refusal. Seen to fail on the code before the fix.
 import asyncio
 import errno
 
+from addon_report import ADDON_LINE
 from mcp.client import Client
 
 from ldraw_mcp import render as ldraw_render
@@ -66,7 +67,7 @@ def test_an_override_the_filesystem_rejects_is_reported_on_its_line(
     result = _call("check_renderer", {})
     assert not result.is_error, _text(result)
     assert _text(result) == (
-        f"blender: {blender_refused}\nldraw library: {home / '.ldraw'}\navailable: False"
+        f"blender: {blender_refused}\nldraw library: {home / '.ldraw'}\n{ADDON_LINE}\navailable: False"
     )
 
     # The library override is rejected: blender is still looked up.
@@ -76,13 +77,13 @@ def test_an_override_the_filesystem_rejects_is_reported_on_its_line(
     result = _call("check_renderer", {})
     assert not result.is_error, _text(result)
     assert _text(result) == (
-        f"blender: {blender}\nldraw library: {library_refused}\navailable: False"
+        f"blender: {blender}\nldraw library: {library_refused}\n{ADDON_LINE}\navailable: False"
     )
 
     # Positive control, same test: both overrides valid, the stack is available.
     monkeypatch.setenv("LDRAW_LIBRARY_PATH", str(library))
     assert _text(_call("check_renderer", {})) == (
-        f"blender: {blender}\nldraw library: {library}\navailable: True"
+        f"blender: {blender}\nldraw library: {library}\n{ADDON_LINE}\navailable: True"
     )
 
 
@@ -109,6 +110,7 @@ def test_an_oserror_from_either_lookup_is_that_lookups_answer_on_every_python(
     assert _text(result) == (
         "blender: /opt/blender\n"
         "ldraw library: REFUSED: [Errno 13] Permission denied: '/srv/locked/parts'\n"
+        f"{ADDON_LINE}\n"
         "available: False"
     )
 
@@ -117,6 +119,7 @@ def test_an_oserror_from_either_lookup_is_that_lookups_answer_on_every_python(
     assert _text(_call("check_renderer", {})) == (
         "blender: REFUSED: [Errno 13] Permission denied: '/srv/locked/parts'\n"
         f"ldraw library: {tmp_path}\n"
+        f"{ADDON_LINE}\n"
         "available: False"
     )
 
@@ -133,5 +136,5 @@ def test_an_oserror_from_either_lookup_is_that_lookups_answer_on_every_python(
     monkeypatch.setattr(ldraw_render, "find_blender", lambda: "/opt/blender")
     monkeypatch.setattr(ldraw_render, "is_available", lambda: True)
     assert _text(_call("check_renderer", {})) == (
-        f"blender: /opt/blender\nldraw library: {tmp_path}\navailable: True"
+        f"blender: /opt/blender\nldraw library: {tmp_path}\n{ADDON_LINE}\navailable: True"
     )

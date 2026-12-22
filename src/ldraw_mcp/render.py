@@ -7,7 +7,8 @@ stitch the views into one PNG.
 
 Availability requires: a blender binary, the io_scene_importldraw addon,
 and an LDraw parts library (~/.ldraw). Everything degrades gracefully:
-callers check is_available() or catch LDrawRenderError.
+callers check is_available() or catch LDrawRenderError. is_available() does
+not look for the addon; check_renderer does, through find_addon().
 
 Environment variables:
   LDRAW_MCP_BLENDER   path to the blender binary (overrides PATH lookup),
@@ -70,6 +71,8 @@ BLENDER_SCRIPT = Path(__file__).parent / "blender_script.py"
 # Ceiling worth knowing: even three views see only ~53-63%, because elevation is
 # fixed at 22 degrees and nothing ever looks down on or up at the model.
 DEFAULT_AZIMUTHS = (-60.0, 120.0)
+# The names blender_script.enable_addon asks Blender for.
+_ADDON_MODULES = ("io_scene_importldraw", "importldraw")
 
 # A render that produces a well-formed PNG of nothing is the failure mode that
 # shipped as issue #14: blender exits 0, the file exists, and every layer above
@@ -463,6 +466,32 @@ def ldraw_library_dir() -> Path | None:
     for c in (*candidates, Path("/usr/share/ldraw")):
         if (c / "parts").is_dir():
             return c
+    return None
+
+
+def find_addon(blender: str | None) -> Path | None:
+    """The ImportLDraw add-on in Blender's usual add-on folders: this user's,
+    then the ones unpacked beside `blender`. None when it is in none of them.
+
+    Blender is not asked, since starting it takes seconds, so an add-on in a
+    script folder set in its preferences is not seen. None is therefore a
+    diagnosis for check_renderer, never a reason to refuse a render: the render
+    script asks Blender itself.
+    """
+    home = _home()
+    roots = []
+    if home is not None:
+        roots += [
+            home / ".config" / "blender",
+            home / "Library" / "Application Support" / "Blender",
+        ]
+    if blender is not None:
+        roots.append(Path(blender).resolve().parent)
+    for root in roots:
+        for folder in sorted(root.glob("*/scripts/addons"), reverse=True):
+            for name in _ADDON_MODULES:
+                if (folder / name / "__init__.py").is_file():
+                    return folder / name
     return None
 
 

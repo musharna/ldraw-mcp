@@ -38,6 +38,7 @@ from pathlib import Path
 
 import blender_fake
 import pytest
+from addon_report import ADDON_LINE
 from mcp.client import Client
 from PIL import Image
 from xfail_controls import control, require
@@ -287,6 +288,7 @@ def test_setup_moves_check_renderer_from_not_found_to_the_installed_library(
     not_found = (
         f"blender: {sys.executable}\n"
         "ldraw library: NOT FOUND (run ldraw-mcp-setup or set LDRAW_LIBRARY_PATH)\n"
+        f"{ADDON_LINE}\n"
         "available: False"
     )
     assert server.check_renderer() == not_found
@@ -299,7 +301,7 @@ def test_setup_moves_check_renderer_from_not_found_to_the_installed_library(
     net.library = LIBRARY_ZIP
     assert _setup(monkeypatch, "--skip-addon") == 0
     assert server.check_renderer() == (
-        f"blender: {sys.executable}\nldraw library: {lib}\navailable: True"
+        f"blender: {sys.executable}\nldraw library: {lib}\n{ADDON_LINE}\navailable: True"
     )
 
 
@@ -727,7 +729,7 @@ def test_check_renderer_reports_each_state_of_each_piece(
         "point it at an LDraw library",
     }[library_state]
     assert _check_renderer() == (
-        f"blender: {blender_line}\nldraw library: {library_line}\navailable: {available}"
+        f"blender: {blender_line}\nldraw library: {library_line}\n{ADDON_LINE}\navailable: {available}"
     )
     if "refused" in (blender_state, library_state):
         # is_available() repeats the lookups, so it raises what was refused.
@@ -747,6 +749,7 @@ def test_check_renderer_says_why_when_the_disable_switch_is_the_reason(monkeypat
             _check_renderer()
             == (
                 f"blender: {sys.executable}\nldraw library: {FIXTURE_LIBRARY}\n"
+                f"{ADDON_LINE}\n"
                 "available: True"
             ),
             "both pieces found, available",
@@ -757,6 +760,7 @@ def test_check_renderer_says_why_when_the_disable_switch_is_the_reason(monkeypat
     require(
         report.startswith(
             f"blender: {sys.executable}\nldraw library: {FIXTURE_LIBRARY}\n"
+            f"{ADDON_LINE}\n"
             "available: False"
         ),
         f"both pieces found, not available: {report!r}",

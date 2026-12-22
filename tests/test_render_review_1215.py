@@ -34,6 +34,7 @@ from pathlib import Path
 
 import blender_fake
 import pytest
+from addon_report import ADDON_LINE
 from blender_fake import FakeBlender, Matrix, obj
 
 from ldraw_mcp import render as ldraw_render
@@ -245,6 +246,7 @@ def test_check_renderer_reports_an_unusable_override_on_its_own_line(
                 f"cannot be looked up (File name too long); {UNREADABLE}"
             ),
             f"ldraw library: {FIXTURE_LIBRARY}",
+            ADDON_LINE,
             "available: False",
         ]
     )
@@ -253,6 +255,7 @@ def test_check_renderer_reports_an_unusable_override_on_its_own_line(
         [
             f"blender: {env['blender']}",
             f"ldraw library: {FIXTURE_LIBRARY}",
+            ADDON_LINE,
             "available: True",
         ]
     )

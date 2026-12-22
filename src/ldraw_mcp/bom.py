@@ -220,8 +220,13 @@ class _Ref:
     line: int
 
 
-def _split_sections(text: str, origin: str) -> tuple[str, dict[str, list[_Ref]]]:
-    """Return (main section name, {section name: its type-1 references})."""
+def _split_sections(
+    text: str, origin: str, *, from_file: bool = False
+) -> tuple[str, dict[str, list[_Ref]]]:
+    """Return (main section name, {section name: its type-1 references}).
+
+    `from_file`: `text` was read from disk, so a refusal gives the line number
+    and not what is on the line (SECURITY.md: no file content is returned)."""
     sections: dict[str, list[_Ref]] = {}
     main = normalise_name(origin)
     current: list[_Ref] | None = None
@@ -268,8 +273,9 @@ def _split_sections(text: str, origin: str) -> tuple[str, dict[str, list[_Ref]]]
         try:
             colour = parse_colour_code(parts[1])
         except ValueError:
+            shown = "colour" if from_file else f"colour {_quote(parts[1])}"
             raise LDrawModelError(
-                f"{origin}:{lineno}: colour {_quote(parts[1])} is neither a code nor 0x2RRGGBB"
+                f"{origin}:{lineno}: {shown} is neither a code nor 0x2RRGGBB"
             ) from None
         if current is None:
             if sections:
@@ -365,7 +371,7 @@ class _Model:
                 f"model text exceeds the {MAX_MODEL_BYTES}-byte limit for a model"
             )
         self.directory = directory.resolve() if directory else None
-        self.main, own = _split_sections(text, origin)
+        self.main, own = _split_sections(text, origin, from_file=directory is not None)
         self.sections: dict[_Key, list[_Ref]] = {
             (None, name): refs for name, refs in own.items()
         }
@@ -402,7 +408,9 @@ class _Model:
                 return None
             found = match
         check_inside(found, self.directory, name)
-        sub_main, sub_sections = _split_sections(_read_model(found), name)
+        sub_main, sub_sections = _split_sections(
+            _read_model(found), name, from_file=True
+        )
         # The sibling's own MPD sections are keyed by its name, so they cannot
         # shadow (or be shadowed by) the referencing model's.
         for sec_name, refs in sub_sections.items():

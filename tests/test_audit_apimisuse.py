@@ -449,12 +449,6 @@ def test_an_empty_library_folder_argument_does_not_extract_into_the_cwd(
 # ---------------------------------------------------------------- setup: run twice
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="install_ldraw_library treats any parts/ folder as installed, so a "
-    "re-run after a failed extraction skips and returns True on a partial library",
-)
 def test_a_rerun_after_a_failed_library_extraction_does_not_report_success(
     monkeypatch, tmp_path, capsys
 ):
@@ -481,20 +475,13 @@ def test_a_rerun_after_a_failed_library_extraction_does_not_report_success(
     assert (
         "[ldraw] refusing the downloaded archive: [Errno 36]" in capsys.readouterr().out
     )
-    assert _files(target) == ["LDConfig.ldr", "parts/3001.dat"]
+    assert _files(target) == []
 
     # The user runs setup again, as the failure invites.
-    ok = setup_cli.install_ldraw_library(target)
-    if ok:
-        assert _files(target) == ["LDConfig.ldr", "parts/3001.dat", "parts/3002.dat"]
+    assert setup_cli.install_ldraw_library(target) is True
+    assert _files(target) == ["LDConfig.ldr", "parts/3001.dat", "parts/3002.dat"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="install_importldraw_addon treats any io_scene_importldraw/ folder as "
-    "installed, so a re-run after a failed extraction skips and returns True",
-)
 def test_a_rerun_after_a_failed_addon_extraction_does_not_report_success(
     monkeypatch, tmp_path, capsys
 ):
@@ -510,10 +497,8 @@ def test_a_rerun_after_a_failed_addon_extraction_does_not_report_success(
     addons = tmp_path / "addons"
     dest = addons / "io_scene_importldraw"
     assert setup_cli.install_importldraw_addon([addons]) is False
-    assert (
-        "[addon] refusing the downloaded archive: [Errno 36]" in capsys.readouterr().out
-    )
-    assert _files(dest) == ["__init__.py"]
+    assert "[Errno 36]" in capsys.readouterr().out
+    assert not dest.exists()
 
     # Positive control: --force over the partial install completes it.
     _Net(monkeypatch, ADDON_ZIP)
@@ -522,7 +507,6 @@ def test_a_rerun_after_a_failed_addon_extraction_does_not_report_success(
     assert setup_cli.install_importldraw_addon([forced], force=True) is True
     assert _files(forced / "io_scene_importldraw") == ADDON_FILES
 
-    # A plain re-run on the partial install.
-    ok = setup_cli.install_importldraw_addon([addons])
-    if ok:
-        assert _files(dest) == ADDON_FILES
+    # A plain re-run after the failure.
+    assert setup_cli.install_importldraw_addon([addons]) is True
+    assert _files(dest) == ADDON_FILES

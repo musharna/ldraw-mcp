@@ -426,21 +426,13 @@ def test_check_renderer_reports_a_missing_importldraw_addon(
     assert "importldraw" in without.lower(), without
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="layout conflict, not the bug: check_renderer now names "
-    "LDRAW_MCP_DISABLE on the verdict line ('available: False (rendering is "
-    "disabled by ...)'), as test_audit_config/golden/statemachine pin by "
-    "startswith; this test also wants the last line to be exactly "
-    "'available: False', which no report can satisfy alongside them",
-)
 def test_check_renderer_says_why_when_the_disable_switch_is_set(
     home, monkeypatch, tmp_path
 ):
     """The tool's description is "Report whether the LDraw rendering stack is
-    available and why not". With the switch set, every piece is found and the
-    report ends `available: False` with no line naming the cause."""
+    available and why not". With the switch set, every piece is found, so the
+    switch is the only cause there is to name. The verdict is False, and may
+    carry its reason in brackets on the same line."""
     blender = _blender(tmp_path / "bin" / "blender")
     library = _library(tmp_path / "lib")
     monkeypatch.setenv("LDRAW_MCP_BLENDER", str(blender))
@@ -456,8 +448,8 @@ def test_check_renderer_says_why_when_the_disable_switch_is_set(
         f"blender: {blender}",
         f"ldraw library: {library}",
     ]
-    assert report.splitlines()[-1] == "available: False"
-    # The defect: nothing says the switch is why.
+    assert report.splitlines()[-1].partition(" (")[0] == "available: False"
+    # The report names the switch as the reason.
     defect("LDRAW_MCP_DISABLE" in report, report)
 
 

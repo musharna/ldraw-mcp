@@ -486,7 +486,8 @@ def find_addon(blender: str | None) -> Path | None:
             home / "Library" / "Application Support" / "Blender",
         ]
     if blender is not None:
-        roots.append(Path(blender).resolve().parent)
+        # Not Path.resolve(): before 3.13 a symlink loop is a RuntimeError there.
+        roots.append(Path(os.path.realpath(blender)).parent)
     for root in roots:
         for folder in sorted(root.glob("*/scripts/addons"), reverse=True):
             for name in _ADDON_MODULES:

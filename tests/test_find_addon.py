@@ -47,6 +47,14 @@ def test_the_users_folders_come_before_the_ones_beside_blender(home, tmp_path):
     assert ldraw_render.find_addon(str(link)) == newer
 
 
+def test_a_blender_path_that_is_a_symlink_loop_does_not_stop_the_search(home, tmp_path):
+    loop = tmp_path / "blender"
+    loop.symlink_to(loop)
+    assert ldraw_render.find_addon(str(loop)) is None
+    package = _install(home / ".config/blender/4.2/scripts")
+    assert ldraw_render.find_addon(str(loop)) == package
+
+
 def test_a_folder_without_the_package_file_is_not_an_addon(home):
     package = _install(home / ".config/blender/4.2/scripts")
     assert ldraw_render.find_addon(None) == package  # positive control

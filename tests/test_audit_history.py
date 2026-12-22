@@ -32,6 +32,7 @@ from pathlib import Path
 
 import blender_fake
 import pytest
+from addon_report import ADDON_LINE
 from mcp.client import Client
 from mcp.server.mcpserver.exceptions import ToolError
 
@@ -623,7 +624,7 @@ def test_check_renderer_reports_a_wrong_override_on_its_own_line(
             (
                 f"blender: REFUSED: LDRAW_MCP_BLENDER is set to {nothing!r}, which "
                 "does not exist; point it at the blender binary, or unset it to "
-                f"search PATH\nldraw library: {LIBRARY}\navailable: False"
+                f"search PATH\nldraw library: {LIBRARY}\n{ADDON_LINE}\navailable: False"
             )
         ],
     )
@@ -631,7 +632,7 @@ def test_check_renderer_reports_a_wrong_override_on_its_own_line(
     # Positive control: both found, available.
     monkeypatch.setenv("LDRAW_MCP_BLENDER", str(world["blender"]))
     assert _texts(_call("check_renderer", {})) == [
-        f"blender: {world['blender']}\nldraw library: {LIBRARY}\navailable: True"
+        f"blender: {world['blender']}\nldraw library: {LIBRARY}\n{ADDON_LINE}\navailable: True"
     ]
 
 
@@ -665,7 +666,9 @@ def test_an_override_too_long_for_the_filesystem_is_reported_not_raised(
     }[variable]
 
     def report(blender, library):
-        return [f"blender: {blender}\nldraw library: {library}\navailable: False"]
+        return [
+            f"blender: {blender}\nldraw library: {library}\n{ADDON_LINE}\navailable: False"
+        ]
 
     # Positive control: a short override that names nothing is a line, with
     # the other piece still found.

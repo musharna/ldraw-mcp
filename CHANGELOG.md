@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **`check_renderer` reports the ImportLDraw addon.** The README said it
+  diagnoses Blender, the addon and the parts library, but it never looked for
+  the addon and said `available: True` without it. The report has a new third
+  line, `importldraw addon: <folder>` or `NOT FOUND ...`, and `available` is
+  `False` when the addon is not found. Renders are not refused for it.
+- **`bill_of_materials` no longer repeats a bad colour value from a model
+  file.** SECURITY.md says a line it cannot parse is reported by number, not
+  echoed; a colour field that is not a colour was quoted back. For a `path`,
+  and the sibling files it names, the refusal now gives the line number only.
+  A bad colour in the `ldr` text is still quoted.
 - **`bill_of_materials` counts the first line of inline text that starts
   with a byte order mark.** A model file's text read as plain UTF-8 keeps
   its U+FEFF, and the `ldr` argument passed it on, so the first line's `1`

@@ -29,6 +29,7 @@ import zlib
 from pathlib import Path
 
 import pytest
+from addon_report import ADDON_LINE
 from mcp.client import Client
 
 from ldraw_mcp import bom, server, setup_cli
@@ -407,18 +408,19 @@ def test_check_renderer_reports_each_piece_when_a_lookup_cannot_be_made(
         f"ldraw library: REFUSED: LDRAW_LIBRARY_PATH is set to {nowhere!r}, which "
         "has no parts/ folder; run `ldraw-mcp-setup` to install the library "
         "there, or point it at an LDraw library\n"
+        f"{ADDON_LINE}\n"
         "available: False"
     )
 
     too_long = str(tmp_path / NAME_MAX_PLUS)
     monkeypatch.setenv("LDRAW_LIBRARY_PATH", too_long)
     lines = server.check_renderer().split("\n")
-    assert len(lines) == 3
+    assert len(lines) == 4
     assert lines[0] == f"blender: {binary}"
     assert lines[1].startswith(
         f"ldraw library: REFUSED: LDRAW_LIBRARY_PATH is set to {too_long!r}"
     )
-    assert lines[2] == "available: False"
+    assert lines[3] == "available: False"
 
 
 # ------------------------------------------------ Blender's output, decoded

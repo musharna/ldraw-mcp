@@ -13,6 +13,7 @@ nothing found.
 
 import asyncio
 
+from addon_report import ADDON_LINE
 from mcp.client import Client
 
 from ldraw_mcp import render as ldraw_render
@@ -39,7 +40,7 @@ def test_the_report_names_what_was_found_and_what_to_do_about_what_was_not(
     monkeypatch.setattr(ldraw_render, "is_available", lambda: True)
 
     assert _report() == (
-        f"blender: {blender}\nldraw library: {library}\navailable: True"
+        f"blender: {blender}\nldraw library: {library}\n{ADDON_LINE}\navailable: True"
     )
     assert server.check_renderer() == _report()
 
@@ -50,6 +51,7 @@ def test_the_report_names_what_was_found_and_what_to_do_about_what_was_not(
     assert _report() == (
         "blender: NOT FOUND (install Blender or set LDRAW_MCP_BLENDER)\n"
         "ldraw library: NOT FOUND (run ldraw-mcp-setup or set LDRAW_LIBRARY_PATH)\n"
+        f"{ADDON_LINE}\n"
         "available: False"
     )
 
@@ -62,6 +64,7 @@ def test_each_piece_is_reported_on_its_own(monkeypatch, tmp_path):
     assert _report() == (
         "blender: NOT FOUND (install Blender or set LDRAW_MCP_BLENDER)\n"
         f"ldraw library: {library}\n"
+        f"{ADDON_LINE}\n"
         "available: False"
     )
 
@@ -70,6 +73,7 @@ def test_each_piece_is_reported_on_its_own(monkeypatch, tmp_path):
     assert _report() == (
         "blender: /opt/blender\n"
         "ldraw library: NOT FOUND (run ldraw-mcp-setup or set LDRAW_LIBRARY_PATH)\n"
+        f"{ADDON_LINE}\n"
         "available: False"
     )
 
@@ -105,12 +109,15 @@ def test_an_override_that_names_nothing_is_reported_on_its_line(monkeypatch, tmp
     )
 
     # Both wrong: both named, neither replaced by what PATH and HOME hold.
-    assert _report() == f"{blender_refused}\n{library_refused}\navailable: False"
+    assert (
+        _report()
+        == f"{blender_refused}\n{library_refused}\n{ADDON_LINE}\navailable: False"
+    )
 
     # Each wrong alone: the other piece is still found and shown.
     (no_library / "parts").mkdir()
     assert _report() == (
-        f"{blender_refused}\nldraw library: {no_library}\navailable: False"
+        f"{blender_refused}\nldraw library: {no_library}\n{ADDON_LINE}\navailable: False"
     )
     blender = tmp_path / "opt" / "blender"
     blender.parent.mkdir()
@@ -125,10 +132,13 @@ def test_an_override_that_names_nothing_is_reported_on_its_line(monkeypatch, tmp
         "`ldraw-mcp-setup` to install the library there, or point it at an "
         "LDraw library"
     )
-    assert _report() == f"blender: {blender}\n{library_gone}\navailable: False"
+    assert (
+        _report()
+        == f"blender: {blender}\n{library_gone}\n{ADDON_LINE}\navailable: False"
+    )
 
     # Positive control, same test: both overrides valid, the stack is available.
     monkeypatch.setenv("LDRAW_LIBRARY_PATH", str(no_library))
     assert _report() == (
-        f"blender: {blender}\nldraw library: {no_library}\navailable: True"
+        f"blender: {blender}\nldraw library: {no_library}\n{ADDON_LINE}\navailable: True"
     )

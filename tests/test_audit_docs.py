@@ -38,6 +38,7 @@ from pathlib import Path
 
 import blender_fake
 import pytest
+from addon_report import ADDON_LINE
 from mcp import ClientSession, StdioServerParameters
 from mcp.client import Client
 from mcp.client.stdio import stdio_client
@@ -366,7 +367,7 @@ def test_a_blender_override_that_names_nothing_is_refused_not_skipped(
     )
     report = _text(_call("check_renderer", {}))
     assert report == (
-        f"blender: REFUSED: {expected}\nldraw library: {LIBRARY}\navailable: False"
+        f"blender: REFUSED: {expected}\nldraw library: {LIBRARY}\n{ADDON_LINE}\navailable: False"
     )
     result = _call("render_ldraw_text", {"ldr": BRICK})
     assert _text(result) == _refusal("render_ldraw_text", expected)
@@ -396,7 +397,7 @@ def test_a_library_override_without_parts_is_refused_not_skipped(
     ):
         assert _text(_call(tool, args)) == _refusal(tool, expected), tool
     assert _text(_call("check_renderer", {})) == (
-        f"blender: {blender.path}\nldraw library: REFUSED: {expected}\navailable: False"
+        f"blender: {blender.path}\nldraw library: REFUSED: {expected}\n{ADDON_LINE}\navailable: False"
     )
 
 
@@ -408,7 +409,7 @@ def test_disable_switch_reports_unavailable_and_renders_refuse(blender, monkeypa
 
     monkeypatch.setenv("LDRAW_MCP_DISABLE", "1")
     assert _text(_call("check_renderer", {})) == (
-        f"blender: {blender.path}\nldraw library: {LIBRARY}\navailable: False "
+        f"blender: {blender.path}\nldraw library: {LIBRARY}\n{ADDON_LINE}\navailable: False "
         "(rendering is disabled by LDRAW_MCP_DISABLE=1; unset it to render)"
     )
     message = "rendering is disabled (LDRAW_MCP_DISABLE=1); unset it to render"
@@ -429,6 +430,7 @@ def test_not_found_report_tells_the_caller_what_to_do(home):
     assert _text(_call("check_renderer", {})) == (
         "blender: NOT FOUND (install Blender or set LDRAW_MCP_BLENDER)\n"
         f"ldraw library: {library or 'NOT FOUND (run ldraw-mcp-setup or set LDRAW_LIBRARY_PATH)'}\n"
+        f"{ADDON_LINE}\n"
         "available: False"
     )
     # Control: the home library is found once it exists.
@@ -436,12 +438,7 @@ def test_not_found_report_tells_the_caller_what_to_do(home):
     assert f"ldraw library: {home / '.ldraw'}\n" in _text(_call("check_renderer", {}))
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="check_renderer never reports the ImportLDraw addon, though README, "
-    "CONTRIBUTING and render.py's docstring say it diagnoses it",
-)
-def test_check_renderer_reports_the_importldraw_addon(blender, home):
+def test_check_renderer_reports_the_importldraw_addon(blender, home, real_addon_lookup):
     """README: check_renderer() "Diagnose the Blender / addon / parts-library
     setup"; CONTRIBUTING: "`check_renderer` reports all three by name"; render.py:
     "Availability requires: a blender binary, the io_scene_importldraw addon, and
@@ -451,7 +448,16 @@ def test_check_renderer_reports_the_importldraw_addon(blender, home):
     report = _text(_call("check_renderer", {}))
     # Control: the two pieces it does report are found.
     assert f"blender: {blender.path}\nldraw library: {LIBRARY}\n" in report
-    assert "addon" in report.lower() or "importldraw" in report.lower(), report
+    assert report.splitlines()[2:] == [
+        (
+            "importldraw addon: NOT FOUND in Blender's usual folders (run ldraw-mcp-setup; "
+            "a render still works if Blender loads it from somewhere else)"
+        ),
+        "available: False",
+    ]
+    # That claim, driven: the missing add-on is a diagnosis, not a refusal.
+    result = _call("render_ldraw_text", {"ldr": BRICK, "resolution": 32, "samples": 1})
+    assert not result.is_error, _text(result)
 
 
 def test_find_blender_search_order_is_the_documented_one(home, monkeypatch, tmp_path):
@@ -973,11 +979,6 @@ def test_nesting_is_refused_past_64_sub_models():
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="SECURITY.md says an unparseable line is reported by number, not "
-    "echoed; a bad colour field is echoed back verbatim",
-)
 def test_an_unparseable_line_is_reported_by_number_not_echoed(home, tmp_path):
     """SECURITY: bill_of_materials "returns counts and file names - not file
     content; a line it cannot parse is reported by number, not echoed"."""
@@ -994,8 +995,21 @@ def test_an_unparseable_line_is_reported_by_number_not_echoed(home, tmp_path):
     model = tmp_path / "m.ldr"
     model.write_text(f"0 ok\n1 {secret} 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat\n")
     text = _text(_call("bill_of_materials", {"path": str(model)}))
-    assert text.startswith(_refusal("bill_of_materials", "m.ldr:2: "))
-    assert secret not in text, text
+    assert text == _refusal(
+        "bill_of_materials", "m.ldr:2: colour is neither a code nor 0x2RRGGBB"
+    )
+    # A sibling file the model names is read from disk too.
+    model.write_text("1 4 0 0 0 1 0 0 0 1 0 0 0 1 sub.ldr\n")
+    (tmp_path / "sub.ldr").write_text(f"1 {secret} 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat\n")
+    assert _text(_call("bill_of_materials", {"path": str(model)})) == _refusal(
+        "bill_of_materials", "sub.ldr:1: colour is neither a code nor 0x2RRGGBB"
+    )
+    # Control: text the caller typed is no file's content, so it is quoted back.
+    typed = "1 red 0 0 0 1 0 0 0 1 0 0 0 1 3001.dat\n"
+    assert _text(_call("bill_of_materials", {"ldr": typed})) == _refusal(
+        "bill_of_materials",
+        "inline.ldr:1: colour 'red' is neither a code nor 0x2RRGGBB",
+    )
 
 
 def test_bom_module_docstring_rules(home):

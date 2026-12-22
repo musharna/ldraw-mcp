@@ -24,6 +24,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from addon_report import ADDON_LINE
 from mcp.client import Client
 from mcp.server.mcpserver.exceptions import ToolError
 
@@ -154,6 +155,7 @@ def test_the_disable_switch_wins_over_overrides_that_name_nothing(world, monkeyp
     assert _report() == (
         f"blender: REFUSED: {blender_refused}\n"
         f"ldraw library: REFUSED: {library_refused}\n"
+        f"{ADDON_LINE}\n"
         "available: False (rendering is disabled by LDRAW_MCP_DISABLE=1; unset it "
         "to render)"
     )
@@ -485,7 +487,7 @@ def test_check_renderer_reports_without_a_home_folder(world, monkeypatch):
 
     # Positive control: with a home folder, its library is found.
     assert _report() == (
-        f"blender: {blender}\nldraw library: {world['home'] / '.ldraw'}\navailable: True"
+        f"blender: {blender}\nldraw library: {world['home'] / '.ldraw'}\n{ADDON_LINE}\navailable: True"
     )
 
     _no_home(monkeypatch)
@@ -506,7 +508,7 @@ def test_check_renderer_names_the_disable_switch_when_it_is_the_reason(
     blender = _stand_in(world["path_bin"])
     monkeypatch.setenv("LDRAW_MCP_BLENDER", str(blender))
     monkeypatch.setenv("LDRAW_LIBRARY_PATH", str(FIXTURE_LIBRARY))
-    found = f"blender: {blender}\nldraw library: {FIXTURE_LIBRARY}\n"
+    found = f"blender: {blender}\nldraw library: {FIXTURE_LIBRARY}\n{ADDON_LINE}\n"
 
     assert _report() == found + "available: True"  # positive control
 
@@ -538,6 +540,7 @@ def test_an_override_the_filesystem_rejects_is_reported_on_its_line(
         [
             pieces["LDRAW_MCP_BLENDER"][2],
             pieces["LDRAW_LIBRARY_PATH"][2],
+            ADDON_LINE,
             "available: True",
         ]
     )
@@ -549,11 +552,11 @@ def test_an_override_the_filesystem_rejects_is_reported_on_its_line(
     got = _text(result).split("\n")
     index, label, _ = pieces[variable]
     (other_index, _, other_line) = next(v for k, v in pieces.items() if k != variable)
-    assert len(got) == 3
+    assert len(got) == 4
     assert got[other_index] == other_line
     assert got[index].startswith(f"{label}: REFUSED: ")
     assert too_long in got[index]
-    assert got[2] == "available: False"
+    assert got[3] == "available: False"
 
 
 @pytest.mark.parametrize("kind", ["directory", "not-executable"])
@@ -568,7 +571,7 @@ def test_check_renderer_does_not_call_an_unrunnable_blender_available(
     # Positive control: a runnable Blender and a library are available, and
     # the render that report promises works.
     assert _report() == (
-        f"blender: {blender}\nldraw library: {FIXTURE_LIBRARY}\navailable: True"
+        f"blender: {blender}\nldraw library: {FIXTURE_LIBRARY}\n{ADDON_LINE}\navailable: True"
     )
     out = tmp_path / "ok.png"
     assert render.render_ldraw_report(
@@ -592,4 +595,4 @@ def test_check_renderer_does_not_call_an_unrunnable_blender_available(
             samples=1,
             resolution=64,
         )
-    assert _report().split("\n")[2] == "available: False"
+    assert _report().split("\n")[3] == "available: False"

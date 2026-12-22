@@ -144,36 +144,46 @@ def _stops_on_cancel(tool):
     return tool
 
 
+_NO_ADDON = (
+    "NOT FOUND in Blender's usual folders (run ldraw-mcp-setup; a render still "
+    "works if Blender loads it from somewhere else)"
+)
+
+
 @mcp.tool()
 @_surfaces_refusals
 def check_renderer() -> str:
     """Report whether the LDraw rendering stack is available and why not."""
+
     # A lookup refuses an override that names nothing (LDrawRenderError), and
     # on Python 3.11-3.13 the filesystem refuses one it cannot look at
     # (OSError: a name past NAME_MAX, a folder it may not enter). Here that
     # refusal IS the diagnosis, so it is reported on its piece's line rather
     # than raised: raising showed only the first broken piece, and hid whether
     # the other was found.
-    refused = False
-    found = {}
-    for piece, lookup in (
-        ("blender", ldraw_render.find_blender),
-        ("library", ldraw_render.ldraw_library_dir),
-    ):
+    def look(lookup, *args):
         try:
-            found[piece] = lookup()
+            return lookup(*args), None
         except (ldraw_render.LDrawRenderError, OSError) as exc:
-            found[piece], refused = f"REFUSED: {exc}", True
-    # is_available() repeats both lookups, so it would raise the refusal.
-    verdict = f"available: {False if refused else ldraw_render.is_available()}"
-    # The switch turns rendering off whatever the two lines above say, and is
-    # on neither of them: without it named here, two found pieces sat beside
+            return None, f"REFUSED: {exc}"
+
+    blender, no_blender = look(ldraw_render.find_blender)
+    library, no_library = look(ldraw_render.ldraw_library_dir)
+    addon, no_addon = look(ldraw_render.find_addon, blender)
+    refused = no_blender or no_library or no_addon
+    # is_available() repeats the first two lookups, so it would raise the
+    # refusal. It does not ask about the add-on (see find_addon).
+    available = not refused and ldraw_render.is_available() and addon is not None
+    verdict = f"available: {available}"
+    # The switch turns rendering off whatever the lines above say, and is on
+    # none of them: without it named here, every piece found sat beside
     # `available: False` with no reason given.
     if ldraw_render._disabled():
         verdict += " (rendering is disabled by LDRAW_MCP_DISABLE=1; unset it to render)"
     lines = [
-        f"blender: {found['blender'] or 'NOT FOUND (install Blender or set LDRAW_MCP_BLENDER)'}",
-        f"ldraw library: {found['library'] or 'NOT FOUND (run ldraw-mcp-setup or set LDRAW_LIBRARY_PATH)'}",
+        f"blender: {no_blender or blender or 'NOT FOUND (install Blender or set LDRAW_MCP_BLENDER)'}",
+        f"ldraw library: {no_library or library or 'NOT FOUND (run ldraw-mcp-setup or set LDRAW_LIBRARY_PATH)'}",
+        f"importldraw addon: {no_addon or addon or _NO_ADDON}",
         verdict,
     ]
     return "\n".join(lines)

@@ -120,7 +120,9 @@ If `ldraw-mcp-setup` can't detect things automatically:
 ## Troubleshooting
 
 - **`check_renderer` says NOT FOUND:** run `ldraw-mcp-setup`, or set the
-  relevant env var above.
+  relevant env var above. The addon is looked for in your Blender config folder
+  and beside the Blender binary. If Blender loads it from another folder, it is
+  reported NOT FOUND but renders still work.
 - **"LDRAW_MCP_BLENDER is set to ..." / "LDRAW_LIBRARY_PATH is set to ...":**
   the variable names a Blender that does not exist, a folder with no
   `parts/`, or a path the filesystem cannot look up. Fix it, or unset it to use the default search. A wrong value is

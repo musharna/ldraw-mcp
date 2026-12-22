@@ -35,6 +35,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
+from addon_report import ADDON_LINE
 
 from ldraw_mcp import bom, render, server, setup_cli
 
@@ -377,12 +378,13 @@ def test_check_renderer_reports_the_environment_as_it_is_now(tmp_path, monkeypat
     refused = server.check_renderer().splitlines()
     assert refused[0] == f"blender: {blender}"
     assert refused[1].startswith("ldraw library: REFUSED: LDRAW_LIBRARY_PATH is set")
-    assert refused[2] == "available: False"
+    assert refused[3] == "available: False"
 
     monkeypatch.setenv("LDRAW_LIBRARY_PATH", str(library))
     assert server.check_renderer().splitlines() == [
         f"blender: {blender}",
         f"ldraw library: {library}",
+        ADDON_LINE,
         "available: True",
     ]
 

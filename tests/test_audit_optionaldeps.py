@@ -28,6 +28,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
+from addon_report import ADDON_LINE
 from mcp.client import Client
 
 from ldraw_mcp import bom as ldraw_bom
@@ -364,6 +365,7 @@ def test_no_blender_anywhere_is_refused_before_anything_runs(env, monkeypatch):
         (
             "blender: NOT FOUND (install Blender or set LDRAW_MCP_BLENDER)\n"
             f"ldraw library: {FIXTURE_LIBRARY}\n"
+            f"{ADDON_LINE}\n"
             "available: False"
         ),
     )
@@ -435,12 +437,9 @@ def test_check_renderer_does_not_call_an_unexecutable_blender_available(
     assert "available: True" not in report, report
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="check_renderer, documented as diagnosing the Blender / addon / "
-    "parts-library setup, never looks for the ImportLDraw addon",
-)
-def test_check_renderer_reports_on_the_addon(env, tmp_path, monkeypatch):
+def test_check_renderer_reports_on_the_addon(
+    env, tmp_path, monkeypatch, real_addon_lookup
+):
     monkeypatch.setenv("LDRAW_LIBRARY_PATH", str(FIXTURE_LIBRARY))
     monkeypatch.setenv(
         "LDRAW_MCP_BLENDER",

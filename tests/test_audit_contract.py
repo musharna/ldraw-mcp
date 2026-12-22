@@ -393,14 +393,8 @@ def _renderer_report() -> str:
     return _text(result)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=ContractDefect,
-    reason="check_renderer never looks for the ImportLDraw addon: it reports "
-    "available: True when the addon is not installed",
-)
 def test_check_renderer_reports_a_missing_importldraw_addon(
-    home, monkeypatch, tmp_path
+    home, monkeypatch, tmp_path, real_addon_lookup
 ):
     """README: check_renderer "Diagnose[s] the Blender / addon / parts-library
     setup"; CONTRIBUTING.md: it "reports all three by name"; render.py:
@@ -416,7 +410,10 @@ def test_check_renderer_reports_a_missing_importldraw_addon(
     with_addon = _renderer_report()
     assert with_addon.splitlines()[0] == f"blender: {blender}"
     assert with_addon.splitlines()[1] == f"ldraw library: {library}"
-    assert with_addon.splitlines()[-1] == "available: True"
+    assert with_addon.splitlines()[2:] == [
+        f"importldraw addon: {addon}",
+        "available: True",
+    ]
 
     # The defect: remove the addon and nothing in the report changes.
     (addon / "__init__.py").unlink()

@@ -25,6 +25,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
+from addon_report import ADDON_LINE
 from mcp.client import Client
 from PIL import Image
 
@@ -559,7 +560,10 @@ def test_search_parts_collapses_spaces_limits_and_sees_a_header_rewritten(librar
 
 def test_check_renderer_reports_each_piece(blender, library, monkeypatch):
     text = _text(_call("check_renderer", {}))
-    assert text == f"blender: {blender.path}\nldraw library: {library}\navailable: True"
+    assert (
+        text
+        == f"blender: {blender.path}\nldraw library: {library}\n{ADDON_LINE}\navailable: True"
+    )
 
     monkeypatch.setenv("LDRAW_LIBRARY_PATH", str(library / "nowhere"))
     text = _text(_call("check_renderer", {}))
@@ -570,6 +574,7 @@ def test_check_renderer_reports_each_piece(blender, library, monkeypatch):
             "which has no parts/ folder; run `ldraw-mcp-setup` to install the library "
             "there, or point it at an LDraw library"
         ),
+        ADDON_LINE,
         "available: False",
     ]
     assert blender.calls() == []  # a diagnosis never starts Blender

@@ -10,7 +10,7 @@ pin what an answer and a refusal must be, for any input:
   anything else (a bug) out untouched;
 - ``render_ldraw_text`` hands the renderer the caller's text as UTF-8 bytes,
   and leaves no file behind whether it renders or refuses;
-- ``check_renderer`` answers in three lines for any outcome of its lookups,
+- ``check_renderer`` answers in four lines for any outcome of its lookups,
   each piece on its own line, and asks ``is_available`` only when neither
   lookup refused;
 - ``bill_of_materials`` takes exactly one of ``path`` and ``ldr`` and passes
@@ -30,6 +30,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
+from addon_report import ADDON_LINE
 from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 from mcp.client import Client
@@ -351,6 +352,7 @@ def test_check_renderer_reports_each_lookup_on_its_own_line(blender, library, av
         + _line(blender, "NOT FOUND (install Blender or set LDRAW_MCP_BLENDER)"),
         "ldraw library: "
         + _line(library, "NOT FOUND (run ldraw-mcp-setup or set LDRAW_LIBRARY_PATH)"),
+        ADDON_LINE,
         f"available: {False if refused else avail}",
     ]
     assert asked == ([] if refused else [True])

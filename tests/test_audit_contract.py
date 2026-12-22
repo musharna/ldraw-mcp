@@ -30,11 +30,10 @@ from pathlib import Path
 
 import blender_fake
 import pytest
-from mcp.client import Client
-
 from ldraw_mcp import bom as ldraw_bom
 from ldraw_mcp import render as ldraw_render
 from ldraw_mcp import server, setup_cli
+from mcp.client import Client
 
 REPO = Path(__file__).resolve().parent.parent
 FIXTURE_LIBRARY = Path(__file__).parent / "data" / "ldraw"
@@ -449,7 +448,7 @@ def test_check_renderer_says_why_when_the_disable_switch_is_set(
         f"ldraw library: {library}",
     ]
     assert report.splitlines()[-1].partition(" (")[0] == "available: False"
-    # The defect: nothing says the switch is why.
+    # The report names the switch as the reason.
     defect("LDRAW_MCP_DISABLE" in report, report)
 
 

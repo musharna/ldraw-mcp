@@ -56,5 +56,21 @@ packages = ["src/ldraw_mcp"]
 testpaths = ["tests"]
 
 [tool.mutmut]
+# setup_cli.py installs a process-wide audit hook, and one cannot be removed.
+# Under the default "fork" mutmut runs its first passes in its own process, where
+# the mutated hook then stops mutmut itself.
+process_isolation = "forkserver"
 source_paths = ["src"]
-also_copy = [".github", "CITATION.cff", "conftest.py", "server.json", "tools"]
+# mutmut runs the suite inside its own copy, mutants/. Every tracked top-level
+# entry goes into it, so a test that reads one still passes there
+# (tests/test_mutmut_copy.py keeps this list complete).
+also_copy = [".editorconfig", ".github", ".gitignore", ".mcp.json", ".pre-commit-config.yaml", ".zenodo.json", "CHANGELOG.md", "CITATION.cff", "CLAUDE.md", "CONTRIBUTING.md", "LESSONS.md", "LICENSE", "README.md", "REVIEW.md", "SECURITY.md", "assets", "bench", "docs", "glama.json", "scripts", "server.json", "tools"]
+pytest_add_cli_args = [
+    # These two scan src/ for variable names; mutmut's copy holds every mutated string too.
+    "--deselect", "tests/test_audit_config.py::test_the_readme_and_render_docstring_list_every_variable_the_package_reads",
+    "--deselect", "tests/test_audit_docs.py::test_readme_env_table_names_the_variables_the_code_reads",
+    # Loads blender_script.py with no site-packages; mutmut's copy imports mutmut.
+    "--deselect", "tests/test_audit_optionaldeps.py::test_the_render_script_loads_its_reference_rule_without_site_packages",
+    # Reads a function's __defaults__; mutmut's wrapper has none.
+    "--deselect", "tests/test_audit_sharedstate.py::test_a_caller_list_of_azimuths_does_not_become_the_next_default",
+]

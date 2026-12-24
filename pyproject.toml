@@ -55,6 +55,12 @@ packages = ["src/ldraw_mcp"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
+[tool.uv.audit]
+# Pillow's ImageMath can crash the process on an integer division; nothing here uses
+# ImageMath. The audit goes red again by itself once Pillow releases a fix: bump it
+# then and delete this.
+ignore-until-fixed = ["GHSA-rr9w-vmjp-9cg9"]
+
 [tool.mutmut]
 # setup_cli.py installs a process-wide audit hook, and one cannot be removed.
 # Under the default "fork" mutmut runs its first passes in its own process, where
